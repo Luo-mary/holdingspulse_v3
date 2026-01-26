@@ -61,6 +61,9 @@ app.include_router(ai.router, prefix="/api/ai", tags=["AI"])
 app.include_router(payments.router, prefix="/api/payments", tags=["Payments"])
 app.include_router(reports.router, prefix="/api/reports", tags=["Reports"])
 app.include_router(websocket_router, tags=["WebSocket"])
+from app.api.reasoning import router as reasoning_router
+app.include_router(reasoning_router)
+
 
 
 @app.get("/")
