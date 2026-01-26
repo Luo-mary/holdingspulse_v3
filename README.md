@@ -184,7 +184,99 @@ API_BASE_URL=http://localhost:8000
 STRIPE_PUBLISHABLE_KEY=pk_test_...
 ```
 
-## Local Development Setup
+## Quick Start with Docker 🐳
+
+The fastest way to get started is using Docker Compose:
+
+```bash
+# Navigate to backend directory
+cd backend
+
+# Start all services (PostgreSQL, Redis, API, Celery Worker, Celery Beat)
+docker compose up -d
+
+# Check service status
+docker compose ps
+
+# View logs
+docker compose logs -f api
+```
+
+### Default Credentials & Access
+
+**Database (PostgreSQL)**
+- Host: `localhost:5432`
+- Database: `holdingspulse`
+- Username: `postgres`
+- Password: `postgres`
+- Connection String: `postgresql://postgres:postgres@localhost:5432/holdingspulse`
+
+**API Service**
+- API URL: http://localhost:8000
+- Swagger Docs: http://localhost:8000/docs
+- ReDoc: http://localhost:8000/redoc
+
+**Redis**
+- Host: `localhost:6379`
+- No password required (development mode)
+
+**User Registration**
+- No default users are created
+- Register via API: `POST http://localhost:8000/api/auth/register`
+- Or use Swagger UI: http://localhost:8000/docs#/auth/register_api_auth_register_post
+
+Example registration:
+```bash
+curl -X POST "http://localhost:8000/api/auth/register" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "test@example.com",
+    "password": "Test123456!",
+    "name": "Test User"
+  }'
+```
+
+### Seed Sample Data
+
+After starting Docker services, seed the database with example investors:
+
+```bash
+# Make sure you have Python dependencies installed locally
+pip install -r requirements.txt
+
+# Run seed script
+python scripts/seed_data.py
+```
+
+This creates 10 sample investors including:
+- ARK Innovation ETF (ARKK)
+- Berkshire Hathaway
+- Bridgewater Associates
+- And more...
+
+### Docker Commands Reference
+
+```bash
+# Stop all services
+docker compose down
+
+# Stop and remove all data (including database volumes)
+docker compose down -v
+
+# Rebuild containers after code changes
+docker compose up -d --build
+
+# View logs for specific service
+docker compose logs -f celery_worker
+
+# Access database directly
+docker compose exec db psql -U postgres -d holdingspulse
+
+# Restart a specific service
+docker compose restart api
+```
+
+## Local Development Setup (Without Docker)
 
 ### Prerequisites
 - Python 3.11+
@@ -197,7 +289,7 @@ STRIPE_PUBLISHABLE_KEY=pk_test_...
 
 ```bash
 # Clone and navigate
-cd stock_change_app/backend
+cd backend
 
 # Create virtual environment
 python -m venv venv
@@ -260,12 +352,58 @@ Once the backend is running, visit:
 - Swagger UI: http://localhost:8000/docs
 - ReDoc: http://localhost:8000/redoc
 
+## Important Notes & Troubleshooting
+
+### Environment Variables
+- Create a `.env` file in the `backend` directory for local development
+- Docker Compose uses environment variables defined directly in `docker-compose.yml`
+- **Required for AI features**: Set `GEMINI_API_KEY` in your `.env` file
+- **Optional APIs**: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` (fallbacks)
+
+### Database Tables
+- Tables are **auto-created** when the FastAPI app starts (see `app/main.py`)
+- No need to run migrations manually for Docker setup
+- For production, use Alembic migrations: `alembic upgrade head`
+
+### Missing Dependencies
+If you encounter `ImportError: cannot import name 'greenlet'`:
+```bash
+pip install greenlet
+```
+
+### Port Conflicts
+If ports 5432, 6379, or 8000 are already in use:
+```bash
+# Check what's using the port
+lsof -i :5432
+lsof -i :6379
+lsof -i :8000
+
+# Stop conflicting services or modify ports in docker-compose.yml
+```
+
+### Common Issues
+1. **Celery worker/beat not starting**: Check that imports are correct in `app/tasks/ingestion.py`
+2. **Database connection errors**: Ensure PostgreSQL container is healthy: `docker compose ps`
+3. **Redis connection errors**: Ensure Redis container is running: `docker compose logs redis`
+
 ## Testing
 
 ### Backend Tests
 ```bash
 cd backend
+
+# Install test dependencies (including greenlet)
+pip install -r requirements.txt
+
+# Run all tests
 pytest tests/ -v --cov=app
+
+# Run specific test file
+pytest tests/test_ai.py -v
+
+# Run with coverage report
+pytest tests/ --cov=app --cov-report=html
 ```
 
 ### Flutter Tests
@@ -279,7 +417,7 @@ flutter test
 ### Backend (Docker)
 ```bash
 cd backend
-docker-compose up -d
+docker compose up -d
 ```
 
 ### Flutter Web
