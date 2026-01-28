@@ -25,7 +25,6 @@ from typing import Optional
 import openai
 from anthropic import Anthropic
 import google.generativeai as genai
-
 from app.config import settings
 from app.models.investor import (
     Investor,
@@ -65,10 +64,10 @@ else:
     anthropic_client = None
 
 # Initialize Gemini 3 client
-if settings.gemini_api_key:
-    genai.configure(api_key=settings.gemini_api_key)
+if settings.GEMINI_API_KEY:
+    genai.configure(api_key=settings.GEMINI_API_KEY)
     gemini_model = genai.GenerativeModel(
-        model_name=settings.gemini_model,
+        model_name=settings.GEMINI_MODEL_NAME,
         system_instruction=None,  # Set per-request for flexibility
         generation_config=genai.GenerationConfig(
             temperature=0.2,

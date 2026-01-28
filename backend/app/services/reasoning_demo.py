@@ -4,6 +4,10 @@ from typing import Dict, List, Any
 from google import genai
 from google.genai import types
 from app.schemas.reasoning import ReasoningDemoResponse, EvidenceItem, CheckItem
+from dotenv import load_dotenv  # 新增
+
+# 在调用任何 getenv 之前执行，它会把 .env 文件里的变量注入到系统环境
+load_dotenv()
 
 _gemini_client = None
 
@@ -37,7 +41,7 @@ def run_reasoning_demo(query: str, context: dict | None = None) -> Dict[str, Any
     # 2. 调用 Gemini 并开启网页检索
     # 注意：这里使用了最新的 generate_content 接口，并配置了 tools
     response = client.models.generate_content(
-        model="gemini-2.0-flash", # 或 gemini-3-flash-preview (取决于2026可用版本)
+        model="gemini-3-flash-preview", # 或 gemini-3-flash-preview (取决于2026可用版本)
         contents=f"Task: {query}\nContext: {context if context else 'No additional context'}",
         config=types.GenerateContentConfig(
             system_instruction=system_instruction,
