@@ -47,9 +47,8 @@ class Settings(BaseSettings):
     # AI Settings
     ai_provider: str = "gemini"  # gemini, openai, or anthropic
     ai_model: str = "gemini-2.0-flash"  # Default Gemini 3 model
+    gemini_api_key: Optional[str] = None
     gemini_model: str = "gemini-2.0-flash"  # Gemini 3 model for multimodal
-    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY")
-    GEMINI_MODEL_NAME: str = "gemini-3-flash-preview"
     
     class Config:
         env_file = ".env"

@@ -64,10 +64,10 @@ else:
     anthropic_client = None
 
 # Initialize Gemini 3 client
-if settings.GEMINI_API_KEY:
-    genai.configure(api_key=settings.GEMINI_API_KEY)
+if settings.gemini_api_key:
+    genai.configure(api_key=settings.gemini_api_key)
     gemini_model = genai.GenerativeModel(
-        model_name=settings.GEMINI_MODEL_NAME,
+        model_name=settings.gemini_model,
         system_instruction=None,  # Set per-request for flexibility
         generation_config=genai.GenerationConfig(
             temperature=0.2,

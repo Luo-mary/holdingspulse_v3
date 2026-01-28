@@ -1,12 +1,13 @@
 import os
 import json
+import re
 from typing import Dict, List, Any
 from google import genai
 from google.genai import types
+from dotenv import load_dotenv
 from app.schemas.reasoning import ReasoningDemoResponse, EvidenceItem, CheckItem
-from dotenv import load_dotenv  # 新增
 
-# 在调用任何 getenv 之前执行，它会把 .env 文件里的变量注入到系统环境
+# 加载环境变量
 load_dotenv()
 
 _gemini_client = None
@@ -17,77 +18,114 @@ def get_gemini_client():
         api_key = os.getenv("GEMINI_API_KEY")
         if not api_key:
             raise RuntimeError("GEMINI_API_KEY not set")
-        # 初始化带搜索能力的客户端
         _gemini_client = genai.Client(api_key=api_key)
     return _gemini_client
+
+def clean_json_text(text: str) -> str:
+    """清理 Gemini 可能返回的 Markdown 代码块标记"""
+    text = re.sub(r'```json\s*', '', text)
+    text = re.sub(r'```', '', text)
+    return text.strip()
 
 def run_reasoning_demo(query: str, context: dict | None = None) -> Dict[str, Any]:
     client = get_gemini_client()
     
-    # 1. 定义系统提示词，要求结构化输出和专业分析
+    # 1. 深度投研系统指令：要求对每个标的进行 6 维度分析
     system_instruction = (
-        "You are a professional financial analyst. Use Google Search to find the latest "
-        "13F filing changes for Berkshire Hathaway (Warren Buffett). "
-        "Compare the two most recent reporting periods. "
-        "Your response MUST be a valid JSON object matching this structure: "
+        "You are a Senior Equity Research Analyst. Analyze Berkshire Hathaway's portfolio changes based on the user query. "
+        "For EACH relevant stock, provide a 6-pillar analysis: "
+        "1) Market Competition, 2) Product/Sales, 3) Fundamentals, 4) Sentiment/Papers, 5) Technicals, 6) Synthesis. "
+        "Your response MUST be a valid JSON object with the following structure: "
         "{"
-        "  'final_answer': 'summary of changes and reasoning', "
-        "  'reasoning_summary': ['step 1 with [E1]', 'step 2 with [E2]'], "
-        "  'evidence': [{'id': 'E1', 'source': 'URL or Title', 'quote': 'relevant text'}], "
-        "  'assumptions': ['list of assumptions']"
+        "  'final_answer': 'Executive summary of the overall portfolio moves', "
+        "  'analyses': ["
+        "    {"
+        "      'ticker': 'STOCK_SYMBOL', "
+        "      'market_competition': '...', 'products_sales': '...', 'fundamentals': '...', "
+        "      'sentiment': '...', 'technicals': '...', 'synthesis': '...'"
+        "    }"
+        "  ], "
+        "  'reasoning_summary': ['Key macro takeaway 1', 'Key macro takeaway 2'], "
+        "  'evidence': [{'id': 'E1', 'source': 'Source Title/URL', 'quote': 'Relevant snippet'}]"
         "}"
     )
 
-    # 2. 调用 Gemini 并开启网页检索
-    # 注意：这里使用了最新的 generate_content 接口，并配置了 tools
+    user_input = (
+        f"Query: {query}\n\n"
+        "Please identify the most significant changes (buys/sells) and search for 2025/2026 data. "
+        "Ground each analysis pillar in the search evidence."
+    )
+
+    # 2. 调用模型（带搜索工具）
     response = client.models.generate_content(
-        model="gemini-3-flash-preview", # 或 gemini-3-flash-preview (取决于2026可用版本)
-        contents=f"Task: {query}\nContext: {context if context else 'No additional context'}",
+        model="gemini-3-flash-preview", 
+        contents=user_input,
         config=types.GenerateContentConfig(
             system_instruction=system_instruction,
             tools=[types.Tool(google_search=types.GoogleSearch())],
-            response_mime_type="application/json" # 强制返回 JSON
+            response_mime_type="application/json",
+            max_output_tokens=2500 # 增加 Token 以容纳多标的分析
         )
     )
 
-    # 3. 解析模型生成的 JSON
+    # 3. 灵活解析逻辑
     try:
-        raw_data = json.loads(response.text)
-    except Exception:
-        # 降级处理：如果 JSON 解析失败，手动构建结构
+        clean_text = clean_json_text(response.text)
+        raw_data = json.loads(clean_text)
+        
+        # 兼容性处理：如果 Gemini 直接返回了数组 [{}, {}]
+        if isinstance(raw_data, list):
+            raw_data = {
+                "analyses": raw_data,
+                "final_answer": f"Completed analysis for {len(raw_data)} stock(s).",
+                "reasoning_summary": [item.get('synthesis', 'No synthesis')[:100] for item in raw_data]
+            }
+        
+        # 如果 analyses 存在，我们将详细内容拼接进 final_answer 方便前端展示
+        if "analyses" in raw_data and isinstance(raw_data["analyses"], list):
+            detailed_report = raw_data.get("final_answer", "") + "\n\n"
+            for analysis in raw_data["analyses"]:
+                ticker = analysis.get("ticker", "Unknown")
+                detailed_report += f"### 📊 Ticker: {ticker}\n"
+                detailed_report += f"* **Competition:** {analysis.get('market_competition', 'N/A')}\n"
+                detailed_report += f"* **Sales:** {analysis.get('products_sales', 'N/A')}\n"
+                detailed_report += f"* **Finance:** {analysis.get('fundamentals', 'N/A')}\n"
+                detailed_report += f"* **Sentiment:** {analysis.get('sentiment', 'N/A')}\n"
+                detailed_report += f"* **Technical:** {analysis.get('technicals', 'N/A')}\n"
+                detailed_report += f"**💡 Verdict:** {analysis.get('synthesis', 'N/A')}\n\n"
+            raw_data["final_answer"] = detailed_report
+
+    except Exception as e:
+        print(f"Parsing failed: {e}")
         raw_data = {
-            "final_answer": response.text,
-            "reasoning_summary": ["Failed to parse structured reasoning, showing raw output."],
-            "evidence": [{"id": "E1", "source": "Google Search", "quote": "Search executed"}],
-            "assumptions": ["Assuming the raw text contains the required info."]
+            "final_answer": f"Partial Data: {response.text[:1000]}...",
+            "reasoning_summary": ["Failed to extract structured data."],
+            "evidence": [{"id": "ERR", "source": "Parser", "quote": str(e)}]
         }
 
-    # 4. 补充业务层的 Checks（这部分可以根据响应内容做逻辑判断）
-    checks = [
-        {
-            "name": "data_freshness",
-            "status": "pass" if "2025" in response.text or "2026" in response.text else "warn",
-            "note": "Based on real-time web search results."
-        },
-        {
-            "name": "regulatory_compliance",
-            "status": "pass",
-            "note": "Analysis based on public 13F disclosures only."
-        }
-    ]
-
-    # 5. 组装最终结果
+    # 4. 组装并返回 (严格遵守 ReasoningDemoResponse Schema)
     return {
-        "task": "Buffett Holdings Change Analysis via Web Search",
-        "prompt_version": "v2_web_grounded_reasoning",
-        "final_answer": raw_data.get("final_answer"),
-        "reasoning_summary": raw_data.get("reasoning_summary"),
-        "assumptions": raw_data.get("assumptions"),
-        "evidence": raw_data.get("evidence"),
-        "checks": checks,
+        "task": "Multi-Stock Investment Reasoning",
+        "prompt_version": "v3_multi_ticker",
+        "final_answer": raw_data.get("final_answer", "No analysis result"),
+        "reasoning_summary": raw_data.get("reasoning_summary", []),
+        "assumptions": raw_data.get("assumptions", ["Analysis reflects reported data as of 2026."]),
+        "evidence": raw_data.get("evidence", []),
+        "checks": [
+            {
+                "name": "coverage_check",
+                "status": "pass" if raw_data.get("analyses") else "warn",
+                "note": f"Found {len(raw_data.get('analyses', []))} stock analyses."
+            },
+            {
+                "name": "grounding_check",
+                "status": "pass" if raw_data.get("evidence") else "warn",
+                "note": "Evidence links are provided via web search."
+            }
+        ],
         "next_actions": [
-            "Cross-reference with original SEC EDGAR filings.",
-            "Compare specific industry exposure shifts (e.g., Energy vs Technology).",
-            "Analyze cash position changes alongside equity shifts."
+            "Review full 13F filing list.",
+            "Set price alerts for technical support levels.",
+            "Compare results with consensus analyst ratings."
         ]
     }
