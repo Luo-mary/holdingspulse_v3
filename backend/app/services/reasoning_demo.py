@@ -33,7 +33,7 @@ def run_reasoning_demo(query: str, context: dict | None = None) -> Dict[str, Any
     
     # 1. Load prompts from external files for better maintainability
     system_instruction = load_prompt("system_instruction.txt")
-    user_input_template = load_prompt("user_instruction.txt")
+    user_input_template = load_prompt("user_input_template.txt")
     user_input = user_input_template.format(query=query)
 
     # 2. 调用模型（带搜索工具）
