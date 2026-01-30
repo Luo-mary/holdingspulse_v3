@@ -1,0 +1,4 @@
+Query: {query}
+
+Please identify the most significant changes (buys/sells/holdings) and search for 2025/2026 data as much as possible.
+Ground each analysis pillar in the search evidence. If you cannot find the data, please state it clearly.

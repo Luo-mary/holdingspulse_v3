@@ -6,6 +6,7 @@ from google import genai
 from google.genai import types
 from dotenv import load_dotenv
 from app.schemas.reasoning import ReasoningDemoResponse, EvidenceItem, CheckItem
+from app.prompts import load_prompt
 
 # 加载环境变量
 load_dotenv()
@@ -30,31 +31,10 @@ def clean_json_text(text: str) -> str:
 def run_reasoning_demo(query: str, context: dict | None = None) -> Dict[str, Any]:
     client = get_gemini_client()
     
-    # 1. 深度投研系统指令：要求对每个标的进行 6 维度分析
-    system_instruction = (
-        "You are a Senior Equity Research Analyst. Analyze Berkshire Hathaway's portfolio changes based on the user query. "
-        "For EACH relevant stock, provide a 6-pillar analysis: "
-        "1) Market Competition, 2) Product/Sales, 3) Fundamentals, 4) Sentiment/Papers, 5) Technicals, 6) Synthesis. "
-        "Your response MUST be a valid JSON object with the following structure: "
-        "{"
-        "  'final_answer': 'Executive summary of the overall portfolio moves', "
-        "  'analyses': ["
-        "    {"
-        "      'ticker': 'STOCK_SYMBOL', "
-        "      'market_competition': '...', 'products_sales': '...', 'fundamentals': '...', "
-        "      'sentiment': '...', 'technicals': '...', 'synthesis': '...'"
-        "    }"
-        "  ], "
-        "  'reasoning_summary': ['Key macro takeaway 1', 'Key macro takeaway 2'], "
-        "  'evidence': [{'id': 'E1', 'source': 'Source Title/URL', 'quote': 'Relevant snippet'}]"
-        "}"
-    )
-
-    user_input = (
-        f"Query: {query}\n\n"
-        "Please identify the most significant changes (buys/sells) and search for 2025/2026 data. "
-        "Ground each analysis pillar in the search evidence."
-    )
+    # 1. Load prompts from external files for better maintainability
+    system_instruction = load_prompt("system_instruction.txt")
+    user_input_template = load_prompt("user_instruction.txt")
+    user_input = user_input_template.format(query=query)
 
     # 2. 调用模型（带搜索工具）
     response = client.models.generate_content(
