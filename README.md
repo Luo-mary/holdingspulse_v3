@@ -66,7 +66,11 @@ A cross-platform Flutter app (Web + iOS + Android) that tracks and summarizes po
 │  - reports     │  │              │  │  - ARK Invest (holdings CSV)      │
 └────────────────┘  └──────────────┘  └────────────────────────────────────┘
 ```
-
+## LLM architecture
+1. 持仓变化
+2. 总结
+3. 原因展示（基本面，情绪面，技术面，消息面）
+4. 附加功能：现金储备，最近大事件
 ## Data Flow
 
 ```
