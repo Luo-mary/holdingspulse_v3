@@ -2,8 +2,7 @@
 from functools import lru_cache
 from typing import Optional
 from pydantic_settings import BaseSettings
-
-
+import os
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
     
@@ -28,7 +27,6 @@ class Settings(BaseSettings):
     # External APIs
     openai_api_key: Optional[str] = None
     anthropic_api_key: Optional[str] = None
-    gemini_api_key: Optional[str] = None
     alpha_vantage_api_key: Optional[str] = None
     polygon_api_key: Optional[str] = None
     finnhub_api_key: Optional[str] = None
@@ -49,6 +47,7 @@ class Settings(BaseSettings):
     # AI Settings
     ai_provider: str = "gemini"  # gemini, openai, or anthropic
     ai_model: str = "gemini-2.0-flash"  # Default Gemini 3 model
+    gemini_api_key: Optional[str] = None
     gemini_model: str = "gemini-2.0-flash"  # Gemini 3 model for multimodal
     
     class Config:

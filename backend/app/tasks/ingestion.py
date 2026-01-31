@@ -9,7 +9,7 @@ from bs4 import BeautifulSoup
 
 from app.worker import celery_app
 from app.database import AsyncSessionLocal
-from app.models.investor import Investor, InvestorCategory, InvestorDataSource
+from app.models.investor import Investor, DisclosureSourceType, DisclosureSource
 from app.models.holdings import (
     HoldingsSnapshot,
     HoldingRecord,
@@ -57,12 +57,15 @@ async def _ingest_ark_holdings_async():
     logger.info("Starting ARK holdings ingestion")
     
     async with AsyncSessionLocal() as db:
-        # Get ARK investor
+        # Get ARK investors with ETF holdings disclosure sources
         result = await db.execute(
-            select(Investor).where(
-                Investor.data_source == InvestorDataSource.ARK_CSV,
+            select(Investor)
+            .join(DisclosureSource)
+            .where(
+                DisclosureSource.source_type == DisclosureSourceType.ETF_HOLDINGS,
                 Investor.is_active == True,
             )
+            .options(selectinload(Investor.disclosure_sources))
         )
         investors = result.scalars().all()
         
@@ -239,10 +242,13 @@ async def ingest_ark_trades(db):
     
     # Get all ARK investors
     result = await db.execute(
-        select(Investor).where(
-            Investor.data_source == InvestorDataSource.ARK_CSV,
+        select(Investor)
+        .join(DisclosureSource)
+        .where(
+            DisclosureSource.source_type == DisclosureSourceType.ETF_HOLDINGS,
             Investor.is_active == True,
         )
+        .options(selectinload(Investor.disclosure_sources))
     )
     investors = {i.short_name: i for i in result.scalars().all()}
     
@@ -315,11 +321,13 @@ async def _check_13f_filings_async():
     
     async with AsyncSessionLocal() as db:
         result = await db.execute(
-            select(Investor).where(
-                Investor.data_source == InvestorDataSource.SEC_13F,
+            select(Investor)
+            .join(DisclosureSource)
+            .where(
+                DisclosureSource.source_type == DisclosureSourceType.SEC_13F,
                 Investor.is_active == True,
-                Investor.cik_number != None,
             )
+            .options(selectinload(Investor.disclosure_sources))
         )
         investors = result.scalars().all()
         
@@ -525,7 +533,9 @@ async def _ingest_single_investor_async(investor_id: str):
     """Async implementation of single investor ingestion."""
     async with AsyncSessionLocal() as db:
         result = await db.execute(
-            select(Investor).where(Investor.id == investor_id)
+            select(Investor)
+            .where(Investor.id == investor_id)
+            .options(selectinload(Investor.disclosure_sources))
         )
         investor = result.scalar_one_or_none()
         
@@ -533,7 +543,13 @@ async def _ingest_single_investor_async(investor_id: str):
             logger.error(f"Investor not found: {investor_id}")
             return
         
-        if investor.data_source == InvestorDataSource.ARK_CSV:
+        # Get primary disclosure source
+        primary_source = investor.get_primary_disclosure()
+        if not primary_source:
+            logger.error(f"No disclosure source configured for investor: {investor.name}")
+            return
+        
+        if primary_source.source_type == DisclosureSourceType.ETF_HOLDINGS:
             await ingest_ark_fund(db, investor)
-        elif investor.data_source == InvestorDataSource.SEC_13F:
+        elif primary_source.source_type == DisclosureSourceType.SEC_13F:
             await check_investor_13f(db, investor)

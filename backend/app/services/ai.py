@@ -25,7 +25,6 @@ from typing import Optional
 import openai
 from anthropic import Anthropic
 import google.generativeai as genai
-
 from app.config import settings
 from app.models.investor import (
     Investor,
