@@ -5,127 +5,235 @@ from typing import Dict, List, Any
 from google import genai
 from google.genai import types
 from dotenv import load_dotenv
-from app.schemas.reasoning import ReasoningDemoResponse, EvidenceItem, CheckItem
 
-# 加载环境变量
+# Load environment variables
 load_dotenv()
 
-_gemini_client = None
-
-def get_gemini_client():
-    global _gemini_client
-    if _gemini_client is None:
-        api_key = os.getenv("GEMINI_API_KEY")
-        if not api_key:
-            raise RuntimeError("GEMINI_API_KEY not set")
-        _gemini_client = genai.Client(api_key=api_key)
-    return _gemini_client
-
 def clean_json_text(text: str) -> str:
-    """清理 Gemini 可能返回的 Markdown 代码块标记"""
-    text = re.sub(r'```json\s*', '', text)
-    text = re.sub(r'```', '', text)
-    return text.strip()
+    """
+    Extracts JSON from Markdown wrappers and attempts to repair 
+    truncated structures (missing closing braces/brackets).
+    """
+    # 1. Try to find the first { and last }
+    start_idx = text.find('{')
+    if start_idx == -1:
+        return text.strip()
+    
+    # Check if there is a closing brace. If not, we take till the end.
+    end_idx = text.rfind('}')
+    if end_idx == -1:
+        # Truncated case
+        cleaned = text[start_idx:]
+    else:
+        cleaned = text[start_idx : end_idx + 1]
+
+    # 2. Strip Markdown markers
+    cleaned = re.sub(r'```json\s*', '', cleaned)
+    cleaned = re.sub(r'```', '', cleaned)
+    cleaned = cleaned.strip()
+
+    # 3. Structural Repair Logic
+    open_braces = cleaned.count('{')
+    close_braces = cleaned.count('}')
+    open_brackets = cleaned.count('[')
+    close_brackets = cleaned.count(']')
+
+    # Close missing structures in reverse order (LIFO)
+    if open_brackets > close_brackets:
+        cleaned += ']' * (open_brackets - close_brackets)
+    if open_braces > close_braces:
+        cleaned += '}' * (open_braces - close_braces)
+        
+    return cleaned
 
 def run_reasoning_demo(query: str, context: dict | None = None) -> Dict[str, Any]:
-    client = get_gemini_client()
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY is not set.")
     
-    # 1. 深度投研系统指令：要求对每个标的进行 6 维度分析
+    client = genai.Client(api_key=api_key)
+    # Initialize response as None to avoid NameError in except block
+    response = None 
+
     system_instruction = (
-        "You are a Senior Equity Research Analyst. Analyze Berkshire Hathaway's portfolio changes based on the user query. "
-        "For EACH relevant stock, provide a 6-pillar analysis: "
-        "1) Market Competition, 2) Product/Sales, 3) Fundamentals, 4) Sentiment/Papers, 5) Technicals, 6) Synthesis. "
-        "Your response MUST be a valid JSON object with the following structure: "
-        "{"
-        "  'final_answer': 'Executive summary of the overall portfolio moves', "
-        "  'analyses': ["
-        "    {"
-        "      'ticker': 'STOCK_SYMBOL', "
-        "      'market_competition': '...', 'products_sales': '...', 'fundamentals': '...', "
-        "      'sentiment': '...', 'technicals': '...', 'synthesis': '...'"
-        "    }"
-        "  ], "
-        "  'reasoning_summary': ['Key macro takeaway 1', 'Key macro takeaway 2'], "
-        "  'evidence': [{'id': 'E1', 'source': 'Source Title/URL', 'quote': 'Relevant snippet'}]"
-        "}"
+        "You are an expert Institutional Investment Strategist. Return ONLY a valid JSON object.\n"
+        "Identify the TOP 3 position changes and MUST provide a 6-pillar analysis for each.\n"
+        "PILLARS: industry_competition, product_sales, fundamentals, reputation_papers, technical_analysis, synthesis.\n\n"
+        "CONSTRAINTS:\n"
+        "1. Be concise: Max 60 words per pillar.\n"
+        # "2. Grounding: You MUST cite evidence using markers like [E1], [E2] and populate the 'evidence' array.\n" # because of context length limit, comment out for test purpose
+        # "3. Evidence: Include full URLs and keep 'quote' snippets under 100 characters."
+        "2. Your entire response MUST be wrapped in a single root object { ... }"
     )
 
-    user_input = (
-        f"Query: {query}\n\n"
-        "Please identify the most significant changes (buys/sells) and search for 2025/2026 data. "
-        "Ground each analysis pillar in the search evidence."
-    )
 
-    # 2. 调用模型（带搜索工具）
-    response = client.models.generate_content(
-        model="gemini-3-flash-preview", 
-        contents=user_input,
-        config=types.GenerateContentConfig(
-            system_instruction=system_instruction,
-            tools=[types.Tool(google_search=types.GoogleSearch())],
-            response_mime_type="application/json",
-            max_output_tokens=2500 # 增加 Token 以容纳多标的分析
-        )
-    )
-
-    # 3. 灵活解析逻辑
     try:
-        clean_text = clean_json_text(response.text)
-        raw_data = json.loads(clean_text)
+        response = client.models.generate_content(
+            model="gemini-3-flash-preview", 
+            contents=f"Analyze portfolio changes for: {query}",
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                tools=[types.Tool(google_search=types.GoogleSearch())],
+                response_mime_type="application/json",
+                max_output_tokens=6000,
+                temperature=0.2
+            )
+        )
+
+        print("\n--- [DEBUG] RAW LLM OUTPUT ---")
+        print(response.text)
         
-        # 兼容性处理：如果 Gemini 直接返回了数组 [{}, {}]
-        if isinstance(raw_data, list):
+        cleaned_json = clean_json_text(response.text)
+        raw_data_tmp = json.loads(cleaned_json)
+
+        # --- Adaptive Parsing Logic ---
+        # If Gemini returns an array [...] instead of an object {...}
+        if isinstance(raw_data_tmp, list):
             raw_data = {
-                "analyses": raw_data,
-                "final_answer": f"Completed analysis for {len(raw_data)} stock(s).",
-                "reasoning_summary": [item.get('synthesis', 'No synthesis')[:100] for item in raw_data]
+                "institution_name": "Detected Entity",
+                "reporting_periods": "Latest Filings",
+                "analyses": raw_data_tmp,
+                "evidence": []
             }
+        else:
+            raw_data = raw_data_tmp
+
+        # Ensure evidence is aggregated if nested inside analyses
+        if not raw_data.get("evidence") and raw_data.get("analyses"):
+            for item in raw_data["analyses"]:
+                if "evidence" in item:
+                    raw_data.setdefault("evidence", []).extend(item["evidence"])
+
+        # Build final_answer for easier preview
+        stock_analyses = raw_data.get("analyses", [])
+        report = f"## Analysis Report: {raw_data.get('institution_name')}\n\n"
         
-        # 如果 analyses 存在，我们将详细内容拼接进 final_answer 方便前端展示
-        if "analyses" in raw_data and isinstance(raw_data["analyses"], list):
-            detailed_report = raw_data.get("final_answer", "") + "\n\n"
-            for analysis in raw_data["analyses"]:
-                ticker = analysis.get("ticker", "Unknown")
-                detailed_report += f"### 📊 Ticker: {ticker}\n"
-                detailed_report += f"* **Competition:** {analysis.get('market_competition', 'N/A')}\n"
-                detailed_report += f"* **Sales:** {analysis.get('products_sales', 'N/A')}\n"
-                detailed_report += f"* **Finance:** {analysis.get('fundamentals', 'N/A')}\n"
-                detailed_report += f"* **Sentiment:** {analysis.get('sentiment', 'N/A')}\n"
-                detailed_report += f"* **Technical:** {analysis.get('technicals', 'N/A')}\n"
-                detailed_report += f"**💡 Verdict:** {analysis.get('synthesis', 'N/A')}\n\n"
-            raw_data["final_answer"] = detailed_report
+        for stock in stock_analyses:
+            ticker = stock.get('ticker', 'N/A')
+            # Handle nested or flat analysis structure
+            detail = stock.get('analysis', stock) 
+            report += f"### {ticker} ({stock.get('change_target', 'Change')})\n"
+            report += f"- **Competition**: {detail.get('industry_competition')}\n"
+            report += f"- **Fundamentals**: {detail.get('fundamentals')}\n"
+            report += f"- **Synthesis**: {detail.get('synthesis')}\n\n---\n"
+
+        raw_data["final_answer"] = report
 
     except Exception as e:
-        print(f"Parsing failed: {e}")
+        error_msg = str(e)
+        # Safely capture raw text if response exists
+        raw_output = response.text if response else "No response generated"
+        print(f"❌ Error: {error_msg}")
+        
         raw_data = {
-            "final_answer": f"Partial Data: {response.text[:1000]}...",
-            "reasoning_summary": ["Failed to extract structured data."],
-            "evidence": [{"id": "ERR", "source": "Parser", "quote": str(e)}]
+            "error": "PARSING_OR_TIMEOUT_ERROR",
+            "details": error_msg,
+            "final_answer": f"System Error: {error_msg}. Check console for details.",
+            "analyses": [],
+            "evidence": [],
+            "raw_debug": raw_output[:500] 
         }
 
-    # 4. 组装并返回 (严格遵守 ReasoningDemoResponse Schema)
     return {
-        "task": "Multi-Stock Investment Reasoning",
-        "prompt_version": "v3_multi_ticker",
-        "final_answer": raw_data.get("final_answer", "No analysis result"),
-        "reasoning_summary": raw_data.get("reasoning_summary", []),
-        "assumptions": raw_data.get("assumptions", ["Analysis reflects reported data as of 2026."]),
+        "task": "Institutional Portfolio Analysis",
+        "prompt_version": "v7_adaptive_json",
+        "institution_name": raw_data.get("institution_name", "N/A"),
+        "reporting_periods": raw_data.get("reporting_periods", "N/A"),
+        "analyses": raw_data.get("analyses", []),
+        "final_answer": raw_data.get("final_answer", ""),
         "evidence": raw_data.get("evidence", []),
-        "checks": [
-            {
-                "name": "coverage_check",
-                "status": "pass" if raw_data.get("analyses") else "warn",
-                "note": f"Found {len(raw_data.get('analyses', []))} stock analyses."
-            },
-            {
-                "name": "grounding_check",
-                "status": "pass" if raw_data.get("evidence") else "warn",
-                "note": "Evidence links are provided via web search."
+        "checks": [{"name": "json_integrity", "status": "pass" if "error" not in raw_data else "fail", "note": str(e) if "error" in raw_data else "OK"}],
+        "next_actions": ["Review source data"]
+    }
+    """
+    Runs the multi-pillar institutional reasoning engine.
+    Uses Gemini-3-Flash with Google Search grounding.
+    """
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY is not set in environment variables.")
+    
+    client = genai.Client(api_key=api_key)
+    
+    # System Instruction for strict output control
+    system_instruction = (
+        "You are an expert Institutional Investment Strategist. Return ONLY a valid JSON object.\n"
+        "Identify the TOP 3 position changes and provide a 6-pillar analysis for each.\n"
+        "PILLARS: industry_competition, product_sales, fundamentals, reputation_papers, technical_analysis, synthesis.\n\n"
+        "CONSTRAINTS:\n"
+        "1. Be concise: Max 60 words per pillar.\n"
+        "2. Grounding: You MUST cite evidence using markers like [E1], [E2] and populate the 'evidence' array.\n"
+        "3. Language: Content must be in Chinese, but JSON keys must be in English.\n"
+        "4. Evidence: Include full URLs and keep 'quote' snippets under 100 characters."
+        "5. Your entire response MUST be wrapped in a single root object { ... }"
+    )
+
+    try:
+        cleaned_json = clean_json_text(response.text)
+        raw_data_tmp = json.loads(cleaned_json)
+
+        # --- 核心修复：兼容列表格式 ---
+        if isinstance(raw_data_tmp, list):
+            # 如果 Gemini 调皮直接给了一个数组，我们手动把它包装进标准字典
+            raw_data = {
+                "institution_name": "Berkshire Hathaway (Detected)",
+                "reporting_periods": "Latest 13F Filings",
+                "analyses": raw_data_tmp,
+                "evidence": [] # 从数组中提取所有 evidence
             }
-        ],
-        "next_actions": [
-            "Review full 13F filing list.",
-            "Set price alerts for technical support levels.",
-            "Compare results with consensus analyst ratings."
-        ]
+            # 汇总所有的 evidence 方便前端展示
+            for item in raw_data_tmp:
+                if "evidence" in item:
+                    raw_data["evidence"].extend(item["evidence"])
+        else:
+            raw_data = raw_data_tmp
+
+        # --- 现有的 For Loop 逻辑 ---
+        stock_analyses = raw_data.get("analyses", [])
+        detailed_report = f"## 机构分析报告: {raw_data.get('institution_name')}\n\n"
+        
+        for stock in stock_analyses:
+            # 兼容 Gemini 可能使用的不同 Key 名 (action 或 change_target)
+            ticker = stock.get('ticker', 'N/A')
+            action = stock.get('action') or stock.get('change_target') or "持仓变动"
+            
+            # 提取内部的 analysis 对象 (兼容你 DEBUG 日志中的嵌套结构)
+            inner_analysis = stock.get('analysis', stock) 
+            
+            detailed_report += f"### 🔍 {ticker} ({action})\n"
+            detailed_report += f"- **行业竞争**: {inner_analysis.get('industry_competition')}\n"
+            detailed_report += f"- **产品销售**: {inner_analysis.get('product_sales')}\n"
+            detailed_report += f"- **财务基本面**: {inner_analysis.get('fundamentals')}\n"
+            detailed_report += f"- **风评/研究**: {inner_analysis.get('reputation_papers')}\n"
+            detailed_report += f"- **技术分析**: {inner_analysis.get('technical_analysis')}\n"
+            detailed_report += f"- **逻辑总结**: *{inner_analysis.get('synthesis')}*\n\n"
+            detailed_report += "---\n"
+
+        raw_data["final_answer"] = detailed_report
+
+    except Exception as e:
+        print(f"❌ Critical Error in run_reasoning_demo: {str(e)}")
+        # Comprehensive fallback to satisfy Pydantic schemas
+        raw_data = {
+            "error": "PROCESSING_OR_PARSING_FAILED",
+            "details": str(e),
+            "institution_name": "Error Recovery",
+            "reporting_periods": "N/A",
+            "analyses": [],
+            "final_answer": f"Analysis failed. Error: {str(e)}. Check console for raw output.",
+            "evidence": [],
+            "checks": [{"name": "json_integrity", "status": "fail", "note": str(e)}]
+        }
+
+    # Final enforcement of the schema
+    return {
+        "task": "Institutional Portfolio Analysis",
+        "prompt_version": "v6_stable_json",
+        "institution_name": raw_data.get("institution_name", "N/A"),
+        "reporting_periods": raw_data.get("reporting_periods", "N/A"),
+        "analyses": raw_data.get("analyses", []),
+        "final_answer": raw_data.get("final_answer", ""),
+        "evidence": raw_data.get("evidence", []),
+        "checks": raw_data.get("checks", [{"name": "json_integrity", "status": "pass", "note": "Successfully parsed"}]),
+        "next_actions": ["Verify data against original SEC 13F filings"]
     }
