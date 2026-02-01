@@ -165,7 +165,7 @@ class _ExpandableSectionContainerState extends State<ExpandableSectionContainer>
                   // Expand/collapse icon
                   RotationTransition(
                     turns: _rotationFactor,
-                    child: Icon(
+                    child: const Icon(
                       Icons.keyboard_arrow_down,
                       color: AppColors.textSecondary,
                       size: 20,

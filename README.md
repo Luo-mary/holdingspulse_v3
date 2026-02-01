@@ -159,7 +159,7 @@ JWT_ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 
 # AI APIs (Gemini 3 is primary)
-GEMINI_API_KEY=your-gemini-api-key  # Required for Gemini 3 features
+GEMINI_API_KEY=AIzaSyDY8AIxdYq2sAg5iARmFW_kXrdqHoRJS6Q  # Required for Gemini 3 features
 OPENAI_API_KEY=sk-...               # Optional fallback
 ANTHROPIC_API_KEY=sk-ant-...        # Optional fallback
 

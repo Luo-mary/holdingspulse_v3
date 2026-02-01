@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,18 +8,20 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/evidence_panel.dart';
 import '../../../../core/widgets/disclaimer_block.dart';
 import '../../../../core/widgets/transparency_badge.dart';
-import '../../../../core/services/stock_websocket_service.dart';
+import '../../providers/investor_detail_provider.dart';
+
+// ============================================================================
+// MAIN PAGE
+// ============================================================================
 
 /// Investor AI Summary Page - Single scrollable page with sections (no tabs)
 ///
 /// Sections:
 /// 0. Header (always visible) - Name, type, disclosure, transparency, disclaimer
 /// 1. Executive AI Summary (expanded) - Headline, highlights, hypothetical language
-/// 2. Holdings Changes (expanded) - NEW/ADDED/REDUCED/SOLD groups
-/// 3. Trades Timeline (collapsed on mobile) - Date-ordered trades
-/// 4. Holdings Snapshot (collapsed) - Top holdings table
-/// 5. Report (collapsed) - Generate/export
-/// 6. Evidence & Reasoning (collapsed) - Evidence panel, disclaimers
+/// 2. Holdings Changes (expanded) - Per-stock cards with embedded trades & evidence
+/// 3. Holdings Snapshot (collapsed) - Top holdings table
+/// 4. Report (collapsed) - Generate/export
 class InvestorDetailPage extends ConsumerStatefulWidget {
   final String investorId;
 
@@ -28,15 +32,16 @@ class InvestorDetailPage extends ConsumerStatefulWidget {
 }
 
 class _InvestorDetailPageState extends ConsumerState<InvestorDetailPage> {
-  // Expand/collapse state for sections
+  // Expand/collapse state for top-level sections
   final Map<int, bool> _expandedSections = {
     1: true, // Executive Summary - expanded
     2: true, // Holdings Changes - expanded
-    3: false, // Trades - collapsed on mobile
-    4: false, // Holdings - collapsed
-    5: false, // Report - collapsed
-    6: false, // Evidence - collapsed
+    3: false, // Holdings Snapshot - collapsed
+    4: false, // Report - collapsed
   };
+
+  // Per-stock state
+  final Set<String> _flippedStockCards = {};
 
   void _toggleSection(int index) {
     setState(() {
@@ -44,17 +49,26 @@ class _InvestorDetailPageState extends ConsumerState<InvestorDetailPage> {
     });
   }
 
+  void _toggleStockFlip(String ticker) {
+    setState(() {
+      if (_flippedStockCards.contains(ticker)) {
+        _flippedStockCards.remove(ticker);
+      } else {
+        _flippedStockCards.add(ticker);
+      }
+    });
+  }
+
   @override
   void initState() {
     super.initState();
-    // Auto-expand trades on desktop
+    // Auto-expand Holdings Snapshot on desktop
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         final isDesktop = MediaQuery.of(context).size.width >= 1024;
-        if (isDesktop && !_expandedSections[3]!) {
+        if (isDesktop) {
           setState(() {
             _expandedSections[3] = true;
-            _expandedSections[4] = true;
           });
         }
       }
@@ -64,92 +78,70 @@ class _InvestorDetailPageState extends ConsumerState<InvestorDetailPage> {
   @override
   Widget build(BuildContext context) {
     final isDesktop = MediaQuery.of(context).size.width >= 1024;
-    final investor = _getMockInvestor(widget.investorId);
+    final investorAsync = ref.watch(investorDetailProvider(widget.investorId));
+    final changesAsync = ref.watch(investorChangesProvider(widget.investorId));
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SingleChildScrollView(
-        padding: EdgeInsets.all(isDesktop ? 32 : 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Section 0: Header (always visible)
-            _HeaderSection(
-              investor: investor,
-              onBack: () => context.go('/home'),
-            ),
-            const SizedBox(height: 24),
+      body: investorAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (_, __) => const Center(child: Text('Failed to load investor')),
+        data: (investor) {
+          final stockChanges = changesAsync.valueOrNull ?? [];
+          final isChangesLoading = changesAsync.isLoading;
 
-            // Section 1: Executive AI Summary
-            _ExecutiveSummarySection(
-              investorId: widget.investorId,
-              isExpanded: _expandedSections[1]!,
-              onToggle: () => _toggleSection(1),
-            ),
+          return SingleChildScrollView(
+            padding: EdgeInsets.all(isDesktop ? 32 : 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Section 0: Header (always visible)
+                _HeaderSection(
+                  investor: investor,
+                  onBack: () => context.go('/home'),
+                ),
+                const SizedBox(height: 24),
 
-            // Section 2: Holdings Changes
-            _HoldingsChangesSection(
-              investorId: widget.investorId,
-              isExpanded: _expandedSections[2]!,
-              onToggle: () => _toggleSection(2),
-            ),
+                // Section 1: Executive AI Summary
+                _ExecutiveSummarySection(
+                  investorId: widget.investorId,
+                  isExpanded: _expandedSections[1]!,
+                  onToggle: () => _toggleSection(1),
+                ),
 
-            // Section 3: Trades Timeline
-            _TradesTimelineSection(
-              investorId: widget.investorId,
-              isExpanded: _expandedSections[3]!,
-              onToggle: () => _toggleSection(3),
-            ),
+                // Section 2: Holdings Changes (with per-stock trades & evidence)
+                _HoldingsChangesSection(
+                  investorId: widget.investorId,
+                  isExpanded: _expandedSections[2]!,
+                  onToggle: () => _toggleSection(2),
+                  stockChanges: stockChanges,
+                  isLoading: isChangesLoading,
+                  flippedStockCards: _flippedStockCards,
+                  onToggleStockFlip: _toggleStockFlip,
+                ),
 
-            // Section 4: Holdings Snapshot
-            _HoldingsSnapshotSection(
-              investorId: widget.investorId,
-              isExpanded: _expandedSections[4]!,
-              onToggle: () => _toggleSection(4),
-            ),
+                // Section 3: Holdings Snapshot
+                _HoldingsSnapshotSection(
+                  investorId: widget.investorId,
+                  isExpanded: _expandedSections[3]!,
+                  onToggle: () => _toggleSection(3),
+                ),
 
-            // Section 5: Report
-            _ReportSection(
-              investorId: widget.investorId,
-              investor: investor,
-              isExpanded: _expandedSections[5]!,
-              onToggle: () => _toggleSection(5),
-            ),
+                // Section 4: Report
+                _ReportSection(
+                  investorId: widget.investorId,
+                  investor: investor,
+                  isExpanded: _expandedSections[4]!,
+                  onToggle: () => _toggleSection(4),
+                ),
 
-            // Section 6: Evidence & AI Reasoning
-            _EvidenceReasoningSection(
-              investorId: widget.investorId,
-              isExpanded: _expandedSections[6]!,
-              onToggle: () => _toggleSection(6),
+                const SizedBox(height: 32),
+              ],
             ),
-
-            const SizedBox(height: 32),
-          ],
-        ),
+          );
+        },
       ),
     );
-  }
-
-  Map<String, dynamic> _getMockInvestor(String id) {
-    return {
-      'id': id,
-      'name': 'ARK Innovation ETF (ARKK)',
-      'investorType': 'ETF Manager',
-      'disclosureType': 'ETF Holdings',
-      'updateFrequency': 'Daily',
-      'typicalDelay': '1 day',
-      'transparencyScore': 88,
-      'aum': '~\$8B',
-      'description':
-          'ARK Innovation ETF seeks long-term growth by investing in companies relevant to disruptive innovation.',
-      'totalHoldings': 35,
-      'changes30d': 47,
-      'lastUpdate': '2h ago',
-      'limitations': [
-        'Execution prices not disclosed',
-        'Market price ranges are for reference only',
-      ],
-    };
   }
 }
 
@@ -368,7 +360,7 @@ class _StatBox extends StatelessWidget {
 // SECTION 1: EXECUTIVE AI SUMMARY
 // ============================================================================
 
-class _ExecutiveSummarySection extends StatelessWidget {
+class _ExecutiveSummarySection extends ConsumerWidget {
   final String investorId;
   final bool isExpanded;
   final VoidCallback onToggle;
@@ -380,117 +372,185 @@ class _ExecutiveSummarySection extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final overviewAsync = ref.watch(portfolioOverviewProvider(investorId));
+
     return _ExpandableSection(
-      title: 'AI Summary',
-      icon: Icons.auto_awesome,
+      title: 'Portfolio Overview',
+      icon: Icons.pie_chart_outline,
       isExpanded: isExpanded,
       onToggle: onToggle,
-      subtitle: 'Based on disclosed holdings changes',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Headline
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Row(
-              children: [
-                Icon(Icons.lightbulb_outline, color: AppColors.primary, size: 18),
-                SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'ARK may be increasing exposure to AI and electric vehicle sectors.',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
+      subtitle: 'Sector breakdown & recent activity',
+      child: overviewAsync.when(
+        loading: () => const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+        error: (_, __) => _buildFallbackContent(),
+        data: (overview) {
+          if (overview == null) return _buildFallbackContent();
+          return _buildOverviewContent(overview);
+        },
+      ),
+    );
+  }
+
+  Widget _buildOverviewContent(Map<String, dynamic> data) {
+    final sectors =
+        (data['sector_breakdown'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+    final recentChanges =
+        data['recent_changes'] as Map<String, dynamic>? ?? {};
+    final snapshotDate = data['snapshot_date'] as String?;
+    final totalPositions = data['total_positions'] as int? ?? 0;
+
+    final summaryText = recentChanges['summary_text'] as String? ?? '';
+    final buys =
+        (recentChanges['buys'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+    final sells =
+        (recentChanges['sells'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Snapshot metadata
+        if (snapshotDate != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'Latest snapshot: $snapshotDate  ·  $totalPositions positions',
+              style: const TextStyle(
+                color: AppColors.textTertiary,
+                fontSize: 11,
+              ),
             ),
           ),
-          const SizedBox(height: 16),
 
-          // Key highlights (hypothetical language)
+        // Sector breakdown bar chart
+        if (sectors.isNotEmpty) ...[
           const Text(
-            'Key Observations',
+            'Sector Allocation',
             style: TextStyle(
               color: AppColors.textPrimary,
               fontSize: 13,
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 8),
-          _BulletPoint(text: 'Added to TSLA position, which may suggest continued conviction in EV sector'),
-          _BulletPoint(text: 'New position in COIN could indicate interest in crypto infrastructure'),
-          _BulletPoint(text: 'Reduced ROKU exposure, possibly reallocating capital'),
-          _BulletPoint(text: 'Exited SQ entirely, which may reflect changing views on fintech'),
-
+          const SizedBox(height: 10),
+          ...sectors.take(8).map((s) => _SectorBar(
+                label: s['sector'] as String? ?? 'Other',
+                pct: (s['weight_pct'] as num?)?.toDouble() ?? 0,
+                count: s['count'] as int? ?? 0,
+              )),
+          if (sectors.length > 8)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '+${sectors.length - 8} more sectors',
+                style: const TextStyle(
+                  color: AppColors.textTertiary,
+                  fontSize: 11,
+                ),
+              ),
+            ),
           const SizedBox(height: 16),
+        ],
 
-          // Confidence indicator
+        // Recent changes summary
+        const Text(
+          'Recent Activity',
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (summaryText.isNotEmpty)
+          Text(
+            summaryText,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 13,
+              height: 1.4,
+            ),
+          ),
+        if (buys.isNotEmpty || sells.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              ...buys.take(5).map((b) => _ChangeBadge(
+                    ticker: b['ticker'] as String? ?? '',
+                    type: b['change_type'] as String? ?? 'added',
+                    isBuy: true,
+                  )),
+              ...sells.take(5).map((s) => _ChangeBadge(
+                    ticker: s['ticker'] as String? ?? '',
+                    type: s['change_type'] as String? ?? 'reduced',
+                    isBuy: false,
+                  )),
+            ],
+          ),
+        ],
+        if (buys.isEmpty && sells.isEmpty && sectors.isEmpty)
           Container(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.warningBackground,
-              borderRadius: BorderRadius.circular(6),
+              color: AppColors.backgroundAlt,
+              borderRadius: BorderRadius.circular(8),
             ),
             child: const Row(
               children: [
-                Icon(Icons.info_outline, color: AppColors.warning, size: 14),
+                Icon(Icons.info_outline,
+                    color: AppColors.textTertiary, size: 16),
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'AI interpretations are hypothetical. We cannot know the investor\'s actual reasoning.',
+                    'No holdings data available yet. Data will appear after the next ingestion cycle.',
                     style: TextStyle(
-                      color: AppColors.warning,
-                      fontSize: 11,
+                      color: AppColors.textTertiary,
+                      fontSize: 13,
                     ),
                   ),
                 ),
               ],
             ),
           ),
-        ],
-      ),
+
+        // Disclaimer
+        const SizedBox(height: 12),
+        Text(
+          'Based on publicly disclosed holdings. This is not investment advice.',
+          style: TextStyle(
+            color: AppColors.textTertiary.withValues(alpha: 0.7),
+            fontSize: 10,
+            fontStyle: FontStyle.italic,
+          ),
+        ),
+      ],
     );
   }
-}
 
-class _BulletPoint extends StatelessWidget {
-  final String text;
-
-  const _BulletPoint({required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildFallbackContent() {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.backgroundAlt,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: const Row(
         children: [
-          Container(
-            margin: const EdgeInsets.only(top: 6),
-            width: 4,
-            height: 4,
-            decoration: const BoxDecoration(
-              color: AppColors.primary,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 8),
+          Icon(Icons.cloud_off, color: AppColors.textTertiary, size: 18),
+          SizedBox(width: 8),
           Expanded(
             child: Text(
-              text,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
+              'Portfolio overview unavailable. Connect to backend to see sector breakdown and recent activity.',
+              style: TextStyle(
+                color: AppColors.textTertiary,
                 fontSize: 13,
-                height: 1.4,
               ),
             ),
           ),
@@ -500,19 +560,143 @@ class _BulletPoint extends StatelessWidget {
   }
 }
 
+/// Horizontal bar for a single sector in the breakdown chart.
+class _SectorBar extends StatelessWidget {
+  final String label;
+  final double pct;
+  final int count;
+
+  const _SectorBar({
+    required this.label,
+    required this.pct,
+    required this.count,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 100,
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 11,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final barWidth =
+                    (pct / 100).clamp(0.0, 1.0) * constraints.maxWidth;
+                return Stack(
+                  children: [
+                    Container(
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: AppColors.backgroundAlt,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                    Container(
+                      height: 16,
+                      width: barWidth.clamp(2.0, constraints.maxWidth),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.7),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 50,
+            child: Text(
+              '${pct.toStringAsFixed(1)}%',
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+              textAlign: TextAlign.right,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Small badge showing a buy/sell change ticker.
+class _ChangeBadge extends StatelessWidget {
+  final String ticker;
+  final String type;
+  final bool isBuy;
+
+  const _ChangeBadge({
+    required this.ticker,
+    required this.type,
+    required this.isBuy,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isBuy ? AppColors.success : AppColors.error;
+    final prefix = isBuy ? '+' : '-';
+    final label = type == 'new'
+        ? 'NEW'
+        : type == 'sold_out'
+            ? 'EXIT'
+            : '';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Text(
+        '$prefix$ticker${label.isNotEmpty ? ' $label' : ''}',
+        style: TextStyle(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
 // ============================================================================
-// SECTION 2: HOLDINGS CHANGES
+// SECTION 2: HOLDINGS CHANGES (Redesigned with per-stock cards)
 // ============================================================================
 
 class _HoldingsChangesSection extends StatelessWidget {
   final String investorId;
   final bool isExpanded;
   final VoidCallback onToggle;
+  final List<StockChangeItem> stockChanges;
+  final bool isLoading;
+  final Set<String> flippedStockCards;
+  final void Function(String ticker) onToggleStockFlip;
 
   const _HoldingsChangesSection({
     required this.investorId,
     required this.isExpanded,
     required this.onToggle,
+    required this.stockChanges,
+    this.isLoading = false,
+    required this.flippedStockCards,
+    required this.onToggleStockFlip,
   });
 
   @override
@@ -529,310 +713,161 @@ class _HoldingsChangesSection extends StatelessWidget {
           color: AppColors.primary.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(4),
         ),
-        child: const Text(
-          '47 changes',
-          style: TextStyle(
+        child: Text(
+          '${stockChanges.length} changes',
+          style: const TextStyle(
             color: AppColors.primary,
             fontSize: 11,
             fontWeight: FontWeight.w500,
           ),
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // NEW positions
-          _ChangeGroup(
-            title: 'NEW',
-            color: AppColors.success,
-            changes: [
-              _ChangeData('COIN', 'Coinbase Global', '+8,500', '+0.3%', 'Dec 15'),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // ADDED positions
-          _ChangeGroup(
-            title: 'ADDED',
-            color: AppColors.success,
-            changes: [
-              _ChangeData('TSLA', 'Tesla Inc.', '+15,000', '+0.5%', 'Dec 15'),
-              _ChangeData('PLTR', 'Palantir', '+5,000', '+0.2%', 'Dec 14'),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // REDUCED positions
-          _ChangeGroup(
-            title: 'REDUCED',
-            color: AppColors.warning,
-            changes: [
-              _ChangeData('ROKU', 'Roku Inc.', '-12,000', '-0.4%', 'Dec 14'),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // SOLD OUT positions
-          _ChangeGroup(
-            title: 'SOLD OUT',
-            color: AppColors.error,
-            changes: [
-              _ChangeData('SQ', 'Block Inc.', '-25,000', '-0.8%', 'Dec 13'),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ChangeData {
-  final String ticker;
-  final String name;
-  final String sharesDelta;
-  final String weightDelta;
-  final String date;
-
-  _ChangeData(this.ticker, this.name, this.sharesDelta, this.weightDelta, this.date);
-}
-
-class _ChangeGroup extends StatelessWidget {
-  final String title;
-  final Color color;
-  final List<_ChangeData> changes;
-
-  const _ChangeGroup({
-    required this.title,
-    required this.color,
-    required this.changes,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(4),
+      child: isLoading
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: CircularProgressIndicator(strokeWidth: 2),
               ),
-              child: Text(
-                title,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              '${changes.length} position${changes.length == 1 ? '' : 's'}',
-              style: const TextStyle(
-                color: AppColors.textTertiary,
-                fontSize: 11,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        ...changes.map((c) => _ChangeRow(change: c, color: color)),
-      ],
-    );
-  }
-}
-
-class _ChangeRow extends ConsumerWidget {
-  final _ChangeData change;
-  final Color color;
-
-  const _ChangeRow({required this.change, required this.color});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: GestureDetector(
-        onTap: () => context.push('/companies/${change.ticker}'),
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 3,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      change.ticker,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+            )
+          : stockChanges.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(
+                    child: Text(
+                      'No changes in the last 30 days',
+                      style: TextStyle(
+                        color: AppColors.textTertiary,
+                        fontSize: 13,
                       ),
                     ),
-                    Text(
-                      change.name,
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
+                  ),
+                )
+              : Column(
+                  children: stockChanges
+                      .map((item) => _StockChangeCard(
+                            investorId: investorId,
+                            item: item,
+                            isFlipped: flippedStockCards.contains(item.ticker),
+                            onToggleFlip: () => onToggleStockFlip(item.ticker),
+                          ))
+                      .toList(),
                 ),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    change.sharesDelta,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(
-                    change.date,
-                    style: const TextStyle(
-                      color: AppColors.textTertiary,
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
 
 // ============================================================================
-// SECTION 3: TRADES TIMELINE
+// PER-STOCK CARD (with flip between front/back)
 // ============================================================================
 
-class _TradesTimelineSection extends StatelessWidget {
+class _StockChangeCard extends ConsumerWidget {
   final String investorId;
-  final bool isExpanded;
-  final VoidCallback onToggle;
+  final StockChangeItem item;
+  final bool isFlipped;
+  final VoidCallback onToggleFlip;
 
-  const _TradesTimelineSection({
+  const _StockChangeCard({
     required this.investorId,
-    required this.isExpanded,
-    required this.onToggle,
+    required this.item,
+    required this.isFlipped,
+    required this.onToggleFlip,
   });
 
   @override
-  Widget build(BuildContext context) {
-    return _ExpandableSection(
-      title: 'Trades Timeline',
-      icon: Icons.timeline,
-      isExpanded: isExpanded,
-      onToggle: onToggle,
-      subtitle: 'Individual trade actions',
-      child: Column(
-        children: [
-          _TradeRow(
-            ticker: 'TSLA',
-            name: 'Tesla Inc.',
-            action: 'BUY',
-            shares: '15,000',
-            value: '\$2.7M',
-            date: 'Dec 15, 2024',
-            fund: 'ARKK',
-          ),
-          _TradeRow(
-            ticker: 'COIN',
-            name: 'Coinbase',
-            action: 'BUY',
-            shares: '8,500',
-            value: '\$1.9M',
-            date: 'Dec 15, 2024',
-            fund: 'ARKK',
-          ),
-          _TradeRow(
-            ticker: 'ROKU',
-            name: 'Roku Inc.',
-            action: 'SELL',
-            shares: '12,000',
-            value: '\$780K',
-            date: 'Dec 14, 2024',
-            fund: 'ARKW',
-          ),
-        ],
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeInOut,
+        alignment: Alignment.topCenter,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 400),
+          transitionBuilder: (child, animation) {
+            final rotate = Tween(begin: pi / 2, end: 0.0).animate(
+              CurvedAnimation(parent: animation, curve: Curves.easeInOut),
+            );
+            return AnimatedBuilder(
+              animation: rotate,
+              builder: (_, child) {
+                return Transform(
+                  alignment: Alignment.center,
+                  transform: Matrix4.identity()
+                    ..setEntry(3, 2, 0.001)
+                    ..rotateY(rotate.value),
+                  child: child,
+                );
+              },
+              child: child,
+            );
+          },
+          child: isFlipped
+              ? _StockChangeCardBack(
+                  key: ValueKey('${item.ticker}_back'),
+                  investorId: investorId,
+                  item: item,
+                  onFlipBack: onToggleFlip,
+                )
+              : _StockChangeCardFront(
+                  key: ValueKey('${item.ticker}_front'),
+                  item: item,
+                  onToggleFlip: onToggleFlip,
+                ),
+        ),
       ),
     );
   }
 }
 
-class _TradeRow extends ConsumerWidget {
-  final String ticker;
-  final String name;
-  final String action;
-  final String shares;
-  final String value;
-  final String date;
-  final String fund;
+// ============================================================================
+// CARD FRONT: Stock change summary + embedded trade timeline
+// ============================================================================
 
-  const _TradeRow({
-    required this.ticker,
-    required this.name,
-    required this.action,
-    required this.shares,
-    required this.value,
-    required this.date,
-    required this.fund,
+class _StockChangeCardFront extends ConsumerWidget {
+  final StockChangeItem item;
+  final VoidCallback onToggleFlip;
+
+  const _StockChangeCardFront({
+    super.key,
+    required this.item,
+    required this.onToggleFlip,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isBuy = action == 'BUY';
-    final realtimeAsync = ref.watch(realtimePriceProvider(ticker));
+    final isBuy = item.changeType == 'NEW' || item.changeType == 'ADDED';
+    // Use first trade for estimated value and fund info
+    final trade = item.trades.isNotEmpty ? item.trades.first : null;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+    return GestureDetector(
+      onTap: onToggleFlip,
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: AppColors.border),
         ),
         child: Row(
           children: [
+            // BUY/SELL icon
             Container(
-              width: 36,
-              height: 36,
+              width: 32,
+              height: 32,
               decoration: BoxDecoration(
-                color: isBuy ? AppColors.successBackground : AppColors.errorBackground,
+                color: isBuy
+                    ? AppColors.successBackground
+                    : AppColors.errorBackground,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Icon(
                 isBuy ? Icons.arrow_upward : Icons.arrow_downward,
                 color: isBuy ? AppColors.success : AppColors.error,
-                size: 18,
+                size: 16,
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
+            // Ticker, name, change type badge, fund badge
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -840,75 +875,71 @@ class _TradeRow extends ConsumerWidget {
                   Row(
                     children: [
                       Text(
-                        '$action $ticker',
-                        style: TextStyle(
-                          color: isBuy ? AppColors.success : AppColors.error,
-                          fontSize: 13,
+                        item.ticker,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: AppColors.backgroundAlt,
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                        child: Text(
-                          fund,
-                          style: const TextStyle(
-                            color: AppColors.textTertiary,
-                            fontSize: 9,
+                      _ChangeTypeBadge(
+                        type: item.changeType,
+                        color: item.changeColor,
+                      ),
+                      if (trade != null) ...[
+                        const SizedBox(width: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 4, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: AppColors.backgroundAlt,
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                          child: Text(
+                            trade.fund,
+                            style: const TextStyle(
+                              color: AppColors.textTertiary,
+                              fontSize: 9,
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
+                  const SizedBox(height: 2),
                   Text(
-                    name,
+                    item.name,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Shares delta, est. value, date
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  item.sharesDelta,
+                  style: TextStyle(
+                    color: item.changeColor,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (trade != null)
+                  Text(
+                    'Est. ${trade.value}',
                     style: const TextStyle(
                       color: AppColors.textSecondary,
                       fontSize: 11,
                     ),
                   ),
-                  // Live price
-                  realtimeAsync.when(
-                    data: (price) => price != null
-                        ? Text(
-                            '\$${price.price.toStringAsFixed(2)} LIVE',
-                            style: const TextStyle(
-                              color: AppColors.primary,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                    loading: () => const SizedBox.shrink(),
-                    error: (_, __) => const SizedBox.shrink(),
-                  ),
-                ],
-              ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
                 Text(
-                  '$shares shares',
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                Text(
-                  'Est. $value',
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 11,
-                  ),
-                ),
-                Text(
-                  date,
+                  trade?.date ?? item.date,
                   style: const TextStyle(
                     color: AppColors.textTertiary,
                     fontSize: 10,
@@ -924,10 +955,415 @@ class _TradeRow extends ConsumerWidget {
 }
 
 // ============================================================================
-// SECTION 4: HOLDINGS SNAPSHOT
+// CARD BACK: Per-stock Evidence & AI Reasoning
 // ============================================================================
 
-class _HoldingsSnapshotSection extends StatelessWidget {
+class _StockChangeCardBack extends ConsumerWidget {
+  final String investorId;
+  final StockChangeItem item;
+  final VoidCallback onFlipBack;
+
+  const _StockChangeCardBack({
+    super.key,
+    required this.investorId,
+    required this.item,
+    required this.onFlipBack,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rationaleAsync = ref.watch(companyRationaleProvider(
+      (investorId: investorId, ticker: item.ticker),
+    ));
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: AppColors.warning.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Back header
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: AppColors.warning.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Icon(
+                    Icons.fact_check_outlined,
+                    size: 14,
+                    color: AppColors.warning,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Evidence: ${item.ticker}',
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        item.name,
+                        style: const TextStyle(
+                          color: AppColors.textTertiary,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                GestureDetector(
+                  onTap: onFlipBack,
+                  child: Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: AppColors.backgroundAlt,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Icon(
+                      Icons.close,
+                      size: 14,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, color: AppColors.border),
+          // Per-stock reasoning content — loaded from backend
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: rationaleAsync.when(
+              loading: () => const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+              error: (_, __) => _buildFallbackContent(),
+              data: (rationale) {
+                if (rationale == null) return _buildFallbackContent();
+                return _buildRationaleContent(rationale);
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Builds the full AI rationale content from backend response.
+  Widget _buildRationaleContent(Map<String, dynamic> data) {
+    final companyOverview = data['company_overview'] as String? ?? '';
+    final activitySummary =
+        data['investor_activity_summary'] as String? ?? '';
+    final rationales =
+        (data['possible_rationales'] as List?) ?? [];
+    final evidencePanelData =
+        data['evidence_panel'] as Map<String, dynamic>?;
+    final whatIsUnknown = data['what_is_unknown'] as String? ?? '';
+    final disclaimer = data['disclaimer'] as String? ?? '';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Company overview
+        if (companyOverview.isNotEmpty) ...[
+          Text(
+            companyOverview,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+
+        // Activity summary
+        if (activitySummary.isNotEmpty) ...[
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              activitySummary,
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                height: 1.4,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+
+        // Possible rationales with confidence
+        if (rationales.isNotEmpty) ...[
+          const Text(
+            'Possible Rationales',
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ...rationales.map((r) {
+            final hypothesis = r['hypothesis'] as String? ?? '';
+            final confidence = r['confidence'] as String? ?? 'low';
+            final signals =
+                (r['supporting_signals'] as List?)?.cast<String>() ?? [];
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.backgroundAlt,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: AppColors.border,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: confidence == 'medium'
+                                ? AppColors.warning.withValues(alpha: 0.1)
+                                : AppColors.textTertiary
+                                    .withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            confidence.toUpperCase(),
+                            style: TextStyle(
+                              color: confidence == 'medium'
+                                  ? AppColors.warning
+                                  : AppColors.textTertiary,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'Hypothesis',
+                            style: TextStyle(
+                              color: AppColors.textTertiary,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      hypothesis,
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 12,
+                        height: 1.4,
+                      ),
+                    ),
+                    if (signals.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      ...signals.map((s) => Padding(
+                            padding: const EdgeInsets.only(bottom: 2),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  margin: const EdgeInsets.only(top: 5),
+                                  width: 4,
+                                  height: 4,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.textTertiary,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    s,
+                                    style: const TextStyle(
+                                      color: AppColors.textTertiary,
+                                      fontSize: 11,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          }),
+          const SizedBox(height: 4),
+        ],
+
+        // Evidence panel from backend
+        if (evidencePanelData != null)
+          EvidencePanel(
+            data: EvidencePanelData.fromJson(evidencePanelData),
+            initiallyExpanded: true,
+          ),
+
+        // What is unknown
+        if (whatIsUnknown.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: AppColors.warningBackground,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.help_outline,
+                    color: AppColors.warning, size: 14),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    whatIsUnknown,
+                    style: const TextStyle(
+                      color: AppColors.warning,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+
+        // Disclaimer
+        if (disclaimer.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            disclaimer,
+            style: const TextStyle(
+              color: AppColors.textTertiary,
+              fontSize: 10,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Fallback when backend AI is unavailable.
+  Widget _buildFallbackContent() {
+    // If we have static evidence from the StockChangeItem, show that
+    if (item.evidence != null) {
+      return EvidencePanel(
+        data: item.evidence!,
+        initiallyExpanded: true,
+      );
+    }
+
+    // Otherwise show unavailable message
+    return Container(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          const Icon(Icons.cloud_off,
+              color: AppColors.textTertiary, size: 28),
+          const SizedBox(height: 8),
+          const Text(
+            'AI reasoning unavailable',
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Connect to backend with AI keys configured to see LLM-generated evidence and hypotheses for this stock.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: AppColors.textTertiary,
+              fontSize: 11,
+              height: 1.4,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// CHANGE TYPE BADGE
+// ============================================================================
+
+class _ChangeTypeBadge extends StatelessWidget {
+  final String type;
+  final Color color;
+
+  const _ChangeTypeBadge({required this.type, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final label = type == 'SOLD_OUT' ? 'SOLD' : type;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 9,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// SECTION 3: HOLDINGS SNAPSHOT
+// ============================================================================
+
+class _HoldingsSnapshotSection extends ConsumerStatefulWidget {
   final String investorId;
   final bool isExpanded;
   final VoidCallback onToggle;
@@ -938,73 +1374,124 @@ class _HoldingsSnapshotSection extends StatelessWidget {
     required this.onToggle,
   });
 
-  static const _topHoldings = [
-    {'ticker': 'TSLA', 'name': 'Tesla Inc.', 'weight': '12.5%', 'value': '\$840M'},
-    {'ticker': 'COIN', 'name': 'Coinbase Global', 'weight': '8.2%', 'value': '\$546M'},
-    {'ticker': 'ROKU', 'name': 'Roku Inc.', 'weight': '6.8%', 'value': '\$378M'},
-    {'ticker': 'PLTR', 'name': 'Palantir', 'weight': '5.1%', 'value': '\$272M'},
-    {'ticker': 'PATH', 'name': 'UiPath Inc.', 'weight': '4.2%', 'value': '\$223M'},
-    {'ticker': 'DKNG', 'name': 'DraftKings', 'weight': '3.8%', 'value': '\$205M'},
-    {'ticker': 'ZM', 'name': 'Zoom Video', 'weight': '3.5%', 'value': '\$187M'},
-    {'ticker': 'SHOP', 'name': 'Shopify Inc.', 'weight': '3.2%', 'value': '\$172M'},
-    {'ticker': 'CRSP', 'name': 'CRISPR', 'weight': '2.9%', 'value': '\$156M'},
-    {'ticker': 'TWLO', 'name': 'Twilio Inc.', 'weight': '2.6%', 'value': '\$140M'},
-  ];
+  @override
+  ConsumerState<_HoldingsSnapshotSection> createState() =>
+      _HoldingsSnapshotSectionState();
+}
+
+class _HoldingsSnapshotSectionState
+    extends ConsumerState<_HoldingsSnapshotSection> {
+  bool _showAll = false;
 
   @override
   Widget build(BuildContext context) {
+    final holdingsAsync =
+        ref.watch(investorHoldingsProvider(widget.investorId));
+    final holdings = holdingsAsync.valueOrNull ?? [];
+    final isLoading = holdingsAsync.isLoading;
+    final displayCount = _showAll ? holdings.length : 10;
+    final displayHoldings = holdings.take(displayCount).toList();
+
     return _ExpandableSection(
       title: 'Holdings Snapshot',
       icon: Icons.pie_chart_outline,
-      isExpanded: isExpanded,
-      onToggle: onToggle,
-      subtitle: 'Top 10 positions',
-      child: Column(
-        children: [
-          // Table header
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppColors.backgroundAlt,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: const Row(
-              children: [
-                SizedBox(width: 24, child: Text('#', style: TextStyle(color: AppColors.textTertiary, fontSize: 11))),
-                Expanded(child: Text('Ticker', style: TextStyle(color: AppColors.textTertiary, fontSize: 11))),
-                SizedBox(width: 60, child: Text('Weight', style: TextStyle(color: AppColors.textTertiary, fontSize: 11), textAlign: TextAlign.right)),
-                SizedBox(width: 70, child: Text('Value', style: TextStyle(color: AppColors.textTertiary, fontSize: 11), textAlign: TextAlign.right)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          // Holdings rows
-          ...List.generate(_topHoldings.length, (index) {
-            final h = _topHoldings[index];
-            return _HoldingRow(
-              rank: index + 1,
-              ticker: h['ticker']!,
-              name: h['name']!,
-              weight: h['weight']!,
-              value: h['value']!,
-            );
-          }),
-          const SizedBox(height: 12),
-          // View all button
-          Center(
-            child: TextButton(
-              onPressed: () {},
-              child: const Text(
-                'View all 35 holdings',
-                style: TextStyle(
-                  color: AppColors.primary,
-                  fontSize: 13,
-                ),
+      isExpanded: widget.isExpanded,
+      onToggle: widget.onToggle,
+      subtitle: holdings.isEmpty
+          ? 'No data'
+          : 'Top ${displayHoldings.length} of ${holdings.length} positions',
+      child: isLoading
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: CircularProgressIndicator(strokeWidth: 2),
               ),
-            ),
-          ),
-        ],
-      ),
+            )
+          : holdings.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(
+                    child: Text(
+                      'No holdings data available',
+                      style: TextStyle(
+                        color: AppColors.textTertiary,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                )
+              : Column(
+                  children: [
+                    // Table header
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: AppColors.backgroundAlt,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Row(
+                        children: [
+                          SizedBox(
+                              width: 24,
+                              child: Text('#',
+                                  style: TextStyle(
+                                      color: AppColors.textTertiary,
+                                      fontSize: 11))),
+                          Expanded(
+                              child: Text('Ticker',
+                                  style: TextStyle(
+                                      color: AppColors.textTertiary,
+                                      fontSize: 11))),
+                          SizedBox(
+                              width: 60,
+                              child: Text('Weight',
+                                  style: TextStyle(
+                                      color: AppColors.textTertiary,
+                                      fontSize: 11),
+                                  textAlign: TextAlign.right)),
+                          SizedBox(
+                              width: 70,
+                              child: Text('Value',
+                                  style: TextStyle(
+                                      color: AppColors.textTertiary,
+                                      fontSize: 11),
+                                  textAlign: TextAlign.right)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    // Holdings rows
+                    ...List.generate(displayHoldings.length, (index) {
+                      final h = displayHoldings[index];
+                      return _HoldingRow(
+                        rank: index + 1,
+                        ticker: h.ticker,
+                        name: h.companyName,
+                        weight: h.weightPercent,
+                        value: h.marketValue,
+                      );
+                    }),
+                    if (holdings.length > 10) ...[
+                      const SizedBox(height: 12),
+                      Center(
+                        child: TextButton(
+                          onPressed: () =>
+                              setState(() => _showAll = !_showAll),
+                          child: Text(
+                            _showAll
+                                ? 'Show top 10'
+                                : 'View all ${holdings.length} holdings',
+                            style: const TextStyle(
+                              color: AppColors.primary,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
     );
   }
 }
@@ -1101,7 +1588,7 @@ class _HoldingRow extends StatelessWidget {
 }
 
 // ============================================================================
-// SECTION 5: REPORT
+// SECTION 4: REPORT
 // ============================================================================
 
 class _ReportSection extends StatelessWidget {
@@ -1141,7 +1628,8 @@ class _ReportSection extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.article_outlined, color: AppColors.primary, size: 20),
+                    const Icon(Icons.article_outlined,
+                        color: AppColors.primary, size: 20),
                     const SizedBox(width: 8),
                     Text(
                       investor['name'],
@@ -1207,92 +1695,6 @@ class _ReportSection extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-// ============================================================================
-// SECTION 6: EVIDENCE & AI REASONING
-// ============================================================================
-
-class _EvidenceReasoningSection extends StatelessWidget {
-  final String investorId;
-  final bool isExpanded;
-  final VoidCallback onToggle;
-
-  const _EvidenceReasoningSection({
-    required this.investorId,
-    required this.isExpanded,
-    required this.onToggle,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return _ExpandableSection(
-      title: 'Evidence & AI Reasoning',
-      icon: Icons.fact_check_outlined,
-      isExpanded: isExpanded,
-      onToggle: onToggle,
-      subtitle: 'What we know and don\'t know',
-      headerColor: AppColors.warning,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Evidence Panel
-          EvidencePanel(
-            data: _getMockEvidenceData(),
-            initiallyExpanded: true,
-          ),
-          const SizedBox(height: 16),
-
-          // Full disclaimers
-          const DisclaimerBlock(initiallyExpanded: false),
-        ],
-      ),
-    );
-  }
-
-  EvidencePanelData _getMockEvidenceData() {
-    return EvidencePanelData(
-      signalsUsed: [
-        const EvidenceSignal(
-          signalId: 'DISC_001',
-          category: SignalCategory.disclosureMetadata,
-          description: 'Disclosure type: ETF Holdings (daily)',
-          source: 'ARK Invest public filings',
-        ),
-        const EvidenceSignal(
-          signalId: 'CHG_001',
-          category: SignalCategory.holdingsData,
-          description: 'Added TSLA (+15,000 shares)',
-          source: 'ETF Holdings, Dec 15, 2024',
-        ),
-        const EvidenceSignal(
-          signalId: 'CHG_002',
-          category: SignalCategory.holdingsData,
-          description: 'New position: COIN (+8,500 shares)',
-          source: 'ETF Holdings, Dec 15, 2024',
-        ),
-      ],
-      unknowns: [
-        const UnknownFactor(
-          unknownId: 'exec_price',
-          description: 'Exact execution prices',
-          isStandard: true,
-        ),
-        const UnknownFactor(
-          unknownId: 'reasoning',
-          description: 'Investor\'s actual reasoning',
-          isStandard: true,
-        ),
-        const UnknownFactor(
-          unknownId: 'future',
-          description: 'Future intentions',
-          isStandard: true,
-        ),
-      ],
-      evidenceCompleteness: 'sufficient',
-      evidenceCompletenessNote: 'Daily disclosure provides timely position data',
     );
   }
 }
@@ -1381,7 +1783,8 @@ class _ExpandableSectionState extends State<_ExpandableSection>
           // Header
           InkWell(
             onTap: widget.onToggle,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+            borderRadius:
+                const BorderRadius.vertical(top: Radius.circular(12)),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Row(

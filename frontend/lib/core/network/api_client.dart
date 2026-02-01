@@ -153,6 +153,12 @@ class ApiClient {
     });
   }
 
+  Future<Response> getPortfolioOverview(String id, {int days = 30}) async {
+    return _dio.get('/api/investors/$id/portfolio-overview', queryParameters: {
+      'days': days,
+    });
+  }
+
   Future<Response> getInvestorChanges(
     String id, {
     String? fromDate,

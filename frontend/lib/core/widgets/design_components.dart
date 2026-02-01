@@ -103,7 +103,8 @@ class StatCard extends StatelessWidget {
                     color: (accentColor ?? AppColors.primary).withAlpha(25),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(icon, size: 18, color: accentColor ?? AppColors.primary),
+                  child: Icon(icon,
+                      size: 18, color: accentColor ?? AppColors.primary),
                 ),
                 const SizedBox(width: 12),
               ],
@@ -132,7 +133,8 @@ class StatCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               subtitle!,
-              style: GoogleFonts.dmSans(fontSize: 13, color: AppColors.textTertiary),
+              style: GoogleFonts.dmSans(
+                  fontSize: 13, color: AppColors.textTertiary),
             ),
           ],
         ],
@@ -179,7 +181,11 @@ class ChangeIndicator extends StatelessWidget {
       children: [
         if (showIcon) ...[
           Icon(
-            isPositive ? Icons.trending_up : isNegative ? Icons.trending_down : Icons.remove,
+            isPositive
+                ? Icons.trending_up
+                : isNegative
+                    ? Icons.trending_down
+                    : Icons.remove,
             size: compact ? 14 : 16,
             color: color,
           ),
@@ -198,7 +204,8 @@ class ChangeIndicator extends StatelessWidget {
 
     if (showBackground) {
       return Container(
-        padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 10, vertical: compact ? 4 : 6),
+        padding: EdgeInsets.symmetric(
+            horizontal: compact ? 8 : 10, vertical: compact ? 4 : 6),
         decoration: BoxDecoration(
           color: bgColor,
           borderRadius: BorderRadius.circular(6),
@@ -355,14 +362,16 @@ class ActivityRow extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: GoogleFonts.dmSans(fontSize: 13, color: AppColors.textSecondary),
+                    style: GoogleFonts.dmSans(
+                        fontSize: 13, color: AppColors.textSecondary),
                   ),
                 ],
               ),
             ),
             if (trailing != null) trailing!,
             const SizedBox(width: 8),
-            const Icon(Icons.chevron_right, size: 20, color: AppColors.textTertiary),
+            const Icon(Icons.chevron_right,
+                size: 20, color: AppColors.textTertiary),
           ],
         ),
       ),
@@ -428,11 +437,13 @@ class TradeBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = isBuy ? AppColors.positive : AppColors.negative;
-    final bgColor = isBuy ? AppColors.successBackground : AppColors.errorBackground;
+    final bgColor =
+        isBuy ? AppColors.successBackground : AppColors.errorBackground;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(6)),
+      decoration:
+          BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(6)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -440,7 +451,8 @@ class TradeBadge extends StatelessWidget {
           const SizedBox(width: 2),
           Text(
             '$count',
-            style: GoogleFonts.jetBrainsMono(fontSize: 13, fontWeight: FontWeight.w600, color: color),
+            style: GoogleFonts.jetBrainsMono(
+                fontSize: 13, fontWeight: FontWeight.w600, color: color),
           ),
         ],
       ),
@@ -459,19 +471,29 @@ class StatusBadge extends StatelessWidget {
   final StatusType type;
   final IconData? icon;
 
-  const StatusBadge({super.key, required this.label, this.type = StatusType.neutral, this.icon});
+  const StatusBadge(
+      {super.key,
+      required this.label,
+      this.type = StatusType.neutral,
+      this.icon});
 
   @override
   Widget build(BuildContext context) {
     final (textColor, bgColor) = _getColors();
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(6)),
+      decoration:
+          BoxDecoration(color: bgColor, borderRadius: BorderRadius.circular(6)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[Icon(icon, size: 14, color: textColor), const SizedBox(width: 4)],
-          Text(label, style: GoogleFonts.dmSans(fontSize: 12, fontWeight: FontWeight.w600, color: textColor)),
+          if (icon != null) ...[
+            Icon(icon, size: 14, color: textColor),
+            const SizedBox(width: 4)
+          ],
+          Text(label,
+              style: GoogleFonts.dmSans(
+                  fontSize: 12, fontWeight: FontWeight.w600, color: textColor)),
         ],
       ),
     );
@@ -504,10 +526,16 @@ class PremiumBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(gradient: AppColors.premiumGradient, borderRadius: BorderRadius.circular(4)),
+      decoration: BoxDecoration(
+          gradient: AppColors.premiumGradient,
+          borderRadius: BorderRadius.circular(4)),
       child: Text(
         'PRO',
-        style: GoogleFonts.dmSans(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.background, letterSpacing: 0.5),
+        style: GoogleFonts.dmSans(
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            color: AppColors.background,
+            letterSpacing: 0.5),
       ),
     );
   }
@@ -523,7 +551,12 @@ class EmptyState extends StatelessWidget {
   final String? description;
   final Widget? action;
 
-  const EmptyState({super.key, required this.icon, required this.title, this.description, this.action});
+  const EmptyState(
+      {super.key,
+      required this.icon,
+      required this.title,
+      this.description,
+      this.action});
 
   @override
   Widget build(BuildContext context) {
@@ -535,14 +568,19 @@ class EmptyState extends StatelessWidget {
           children: [
             Container(
               padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(color: AppColors.surfaceAlt, shape: BoxShape.circle),
+              decoration: const BoxDecoration(
+                  color: AppColors.surfaceAlt, shape: BoxShape.circle),
               child: Icon(icon, size: 40, color: AppColors.textTertiary),
             ),
             const SizedBox(height: 20),
-            Text(title, style: context.textTheme.titleLarge, textAlign: TextAlign.center),
+            Text(title,
+                style: context.textTheme.titleLarge,
+                textAlign: TextAlign.center),
             if (description != null) ...[
               const SizedBox(height: 8),
-              Text(description!, style: context.textTheme.bodyMedium, textAlign: TextAlign.center),
+              Text(description!,
+                  style: context.textTheme.bodyMedium,
+                  textAlign: TextAlign.center),
             ],
             if (action != null) ...[const SizedBox(height: 24), action!],
           ],
@@ -561,7 +599,8 @@ class DataRow extends StatelessWidget {
   final String value;
   final Color? valueColor;
 
-  const DataRow({super.key, required this.label, required this.value, this.valueColor});
+  const DataRow(
+      {super.key, required this.label, required this.value, this.valueColor});
 
   @override
   Widget build(BuildContext context) {
@@ -570,7 +609,9 @@ class DataRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: GoogleFonts.dmSans(fontSize: 14, color: AppColors.textSecondary)),
+          Text(label,
+              style: GoogleFonts.dmSans(
+                  fontSize: 14, color: AppColors.textSecondary)),
           Text(
             value,
             style: GoogleFonts.jetBrainsMono(
@@ -599,10 +640,11 @@ class SimpleLoading extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
+          const SizedBox(
             width: 32,
             height: 32,
-            child: CircularProgressIndicator(strokeWidth: 3, color: AppColors.primary),
+            child: CircularProgressIndicator(
+                strokeWidth: 3, color: AppColors.primary),
           ),
           if (message != null) ...[
             const SizedBox(height: 16),

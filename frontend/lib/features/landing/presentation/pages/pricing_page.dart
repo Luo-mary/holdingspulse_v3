@@ -66,7 +66,7 @@ class _PricingPageState extends State<PricingPage> {
         ),
       ),
       body: Container(
-        decoration: BoxDecoration(
+        decoration: const BoxDecoration(
           gradient: AppColors.heroGradient,
         ),
         child: isMobile ? _buildMobileLayout() : _buildWebLayout(),
@@ -186,16 +186,18 @@ class _PricingPageState extends State<PricingPage> {
       description: 'For getting oriented with disclosure monitoring.',
       price: '€0',
       period: '/month',
-      features: [
-        const _FeatureItem(text: 'Track 1 investor'),
-        const _FeatureItem(text: 'View basic holdings changes (new, increased, reduced, sold)'),
+      features: const [
+        _FeatureItem(text: 'Track 1 investor'),
+        _FeatureItem(
+            text:
+                'View basic holdings changes (new, increased, reduced, sold)'),
         _FeatureItem(
           text: 'Disclosure transparency label (High / Medium / Low)',
           hasTooltip: true,
           tooltipText: _TooltipTexts.transparencyScore,
         ),
-        const _FeatureItem(text: 'One high-level AI-generated summary per update'),
-        const _FeatureItem(text: 'Weekly email digest'),
+        _FeatureItem(text: 'One high-level AI-generated summary per update'),
+        _FeatureItem(text: 'Weekly email digest'),
       ],
       lockedFeatures: [
         _LockedFeatureItem(
@@ -223,29 +225,30 @@ class _PricingPageState extends State<PricingPage> {
     return _WebPlanCard(
       name: 'Pro',
       tagline: 'Understand the context',
-      description: 'For serious individual investors who want to understand data reliability.',
+      description:
+          'For serious individual investors who want to understand data reliability.',
       price: _isYearly ? '€10' : '€12',
       period: '/month',
       yearlyNote: _isYearly ? '€120 billed annually' : null,
       isHighlighted: true,
-      features: [
-        const _FeatureItem(text: 'Track up to 10 investors'),
+      features: const [
+        _FeatureItem(text: 'Track up to 10 investors'),
         _FeatureItem(
           text: 'Full Disclosure Transparency Score',
           hasTooltip: true,
           tooltipText: _TooltipTexts.transparencyScore,
           suffix: '(frequency, delay, granularity)',
         ),
-        const _FeatureItem(text: 'AI summaries with multiple hypotheses'),
+        _FeatureItem(text: 'AI summaries with multiple hypotheses'),
         _FeatureItem(
           text: 'Evidence Panel',
           hasTooltip: true,
           tooltipText: _TooltipTexts.evidencePanel,
           suffix: '— see what signals were used and what is unknown',
         ),
-        const _FeatureItem(text: 'Company-level explanations of investor activity'),
-        const _FeatureItem(text: 'Daily digest and important change alerts'),
-        const _FeatureItem(text: 'Access to recent historical data'),
+        _FeatureItem(text: 'Company-level explanations of investor activity'),
+        _FeatureItem(text: 'Daily digest and important change alerts'),
+        _FeatureItem(text: 'Access to recent historical data'),
       ],
       lockedFeatures: [
         _LockedFeatureItem(
@@ -274,8 +277,8 @@ class _PricingPageState extends State<PricingPage> {
       yearlyNote: _isYearly ? '€390 billed annually' : null,
       badge: 'RESEARCH',
       badgeColor: AppColors.info,
-      features: [
-        const _FeatureItem(text: 'Track 20+ investors'),
+      features: const [
+        _FeatureItem(text: 'Track 20+ investors'),
         _FeatureItem(
           text: 'Full transparency breakdown by dimension',
           hasTooltip: true,
@@ -287,10 +290,11 @@ class _PricingPageState extends State<PricingPage> {
           hasTooltip: true,
           tooltipText: _TooltipTexts.evidencePanel,
         ),
-        const _FeatureItem(text: 'Cross-investor activity analysis on the same company'),
-        const _FeatureItem(text: 'Full historical access'),
-        const _FeatureItem(text: 'Data export (CSV / PDF)'),
-        const _FeatureItem(text: 'Real-time alerts where disclosures allow'),
+        _FeatureItem(
+            text: 'Cross-investor activity analysis on the same company'),
+        _FeatureItem(text: 'Full historical access'),
+        _FeatureItem(text: 'Data export (CSV / PDF)'),
+        _FeatureItem(text: 'Real-time alerts where disclosures allow'),
       ],
       valueStatement:
           'Built for users who care about data limitations as much as data itself.',
@@ -337,7 +341,8 @@ class _PricingPageState extends State<PricingPage> {
                 'Full score',
                 'Full breakdown',
               ),
-              _buildTableRow('AI hypotheses depth', 'Single summary', 'Multiple', 'Multiple'),
+              _buildTableRow('AI hypotheses depth', 'Single summary',
+                  'Multiple', 'Multiple'),
               _buildTableRowWithTooltip(
                 'Evidence Panel',
                 _TooltipTexts.evidencePanel,
@@ -349,7 +354,8 @@ class _PricingPageState extends State<PricingPage> {
               _buildTableRow('Cross-investor analysis', '—', '—', '✓'),
               _buildTableRow('Historical access', 'Limited', 'Recent', 'Full'),
               _buildTableRow('Export capability', '—', '—', 'CSV / PDF'),
-              _buildTableRow('Notification frequency', 'Weekly', 'Daily', 'Real-time*'),
+              _buildTableRow(
+                  'Notification frequency', 'Weekly', 'Daily', 'Real-time*'),
             ],
           ),
           const SizedBox(height: 16),
@@ -378,7 +384,7 @@ class _PricingPageState extends State<PricingPage> {
         children: [
           Row(
             children: [
-              Icon(
+              const Icon(
                 Icons.info_outline,
                 color: AppColors.textSecondary,
                 size: 20,
@@ -515,7 +521,8 @@ class _PricingPageState extends State<PricingPage> {
         ),
         _MobileBulletPoint(text: 'Company-level insights'),
       ],
-      valueLine: 'See not just what changed — but how reliable the information is.',
+      valueLine:
+          'See not just what changed — but how reliable the information is.',
       ctaLabel: 'Upgrade to Pro',
       onTap: () => context.go('/register?plan=pro'),
     );
@@ -549,7 +556,8 @@ class _PricingPageState extends State<PricingPage> {
 
   Widget _buildMobileDisclaimer() {
     return GestureDetector(
-      onTap: () => setState(() => _showMobileDisclaimer = !_showMobileDisclaimer),
+      onTap: () =>
+          setState(() => _showMobileDisclaimer = !_showMobileDisclaimer),
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
@@ -561,7 +569,7 @@ class _PricingPageState extends State<PricingPage> {
           children: [
             Row(
               children: [
-                Icon(
+                const Icon(
                   Icons.info_outline,
                   color: AppColors.textTertiary,
                   size: 18,
@@ -658,7 +666,7 @@ class _PricingPageState extends State<PricingPage> {
 
   TableRow _buildTableHeader() {
     return TableRow(
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: AppColors.border)),
       ),
       children: [
@@ -670,10 +678,12 @@ class _PricingPageState extends State<PricingPage> {
     );
   }
 
-  TableRow _buildTableRow(String feature, String free, String pro, String proPlus) {
+  TableRow _buildTableRow(
+      String feature, String free, String pro, String proPlus) {
     return TableRow(
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: AppColors.border.withOpacity(0.3))),
+        border: Border(
+            bottom: BorderSide(color: AppColors.border.withOpacity(0.3))),
       ),
       children: [
         _tableCell(feature),
@@ -693,7 +703,8 @@ class _PricingPageState extends State<PricingPage> {
   ) {
     return TableRow(
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: AppColors.border.withOpacity(0.3))),
+        border: Border(
+            bottom: BorderSide(color: AppColors.border.withOpacity(0.3))),
       ),
       children: [
         _tableCellWithTooltip(feature, tooltipText),
@@ -704,7 +715,8 @@ class _PricingPageState extends State<PricingPage> {
     );
   }
 
-  Widget _tableCell(String text, {bool isHeader = false, bool highlight = false}) {
+  Widget _tableCell(String text,
+      {bool isHeader = false, bool highlight = false}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
       child: Text(
@@ -734,7 +746,7 @@ class _PricingPageState extends State<PricingPage> {
                   ),
             ),
             const SizedBox(width: 4),
-            Icon(
+            const Icon(
               Icons.help_outline,
               size: 14,
               color: AppColors.textTertiary,
@@ -748,15 +760,15 @@ class _PricingPageState extends State<PricingPage> {
   Widget _buildFooterTrust() {
     return Container(
       constraints: const BoxConstraints(maxWidth: 700),
-      child: Column(
+      child: const Column(
         children: [
           Divider(color: AppColors.border),
-          const SizedBox(height: 24),
+          SizedBox(height: 24),
           Wrap(
             spacing: 32,
             runSpacing: 16,
             alignment: WrapAlignment.center,
-            children: const [
+            children: [
               _TrustBadge(
                 icon: Icons.public,
                 text: 'Based on publicly available disclosures',
@@ -771,7 +783,7 @@ class _PricingPageState extends State<PricingPage> {
               ),
             ],
           ),
-          const SizedBox(height: 32),
+          SizedBox(height: 32),
         ],
       ),
     );
@@ -870,7 +882,8 @@ class _WebFeatureTooltipState extends State<_WebFeatureTooltip> {
             child: Material(
               color: Colors.transparent,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
                   color: AppColors.surfaceLight,
                   borderRadius: BorderRadius.circular(8),
@@ -1039,17 +1052,17 @@ class _LockedFeaturePopoverState extends State<_LockedFeaturePopover> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         // Title
-                        Row(
+                        const Row(
                           children: [
                             Icon(
                               Icons.lock_outline,
                               size: 16,
                               color: AppColors.textSecondary,
                             ),
-                            const SizedBox(width: 8),
+                            SizedBox(width: 8),
                             Text(
                               _TooltipTexts.lockedFeatureTitle,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
                                 color: AppColors.textPrimary,
@@ -1060,9 +1073,9 @@ class _LockedFeaturePopoverState extends State<_LockedFeaturePopover> {
                         const SizedBox(height: 12),
 
                         // Body
-                        Text(
+                        const Text(
                           _TooltipTexts.lockedFeatureBody,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             color: AppColors.textSecondary,
                             height: 1.5,
@@ -1074,7 +1087,7 @@ class _LockedFeaturePopoverState extends State<_LockedFeaturePopover> {
                           const SizedBox(height: 8),
                           Text(
                             widget.additionalText!,
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontSize: 12,
                               color: AppColors.textTertiary,
                               fontStyle: FontStyle.italic,
@@ -1147,7 +1160,7 @@ class _LockedFeaturePopoverState extends State<_LockedFeaturePopover> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
+              const Icon(
                 Icons.lock_outline,
                 size: 16,
                 color: AppColors.textTertiary,
@@ -1222,7 +1235,9 @@ class _MobileInfoIconState extends State<_MobileInfoIcon>
               Icon(
                 Icons.check,
                 size: 16,
-                color: widget.isHighlighted ? AppColors.primary : AppColors.success,
+                color: widget.isHighlighted
+                    ? AppColors.primary
+                    : AppColors.success,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -1260,8 +1275,9 @@ class _MobileInfoIconState extends State<_MobileInfoIcon>
               ),
             ),
           ),
-          crossFadeState:
-              _isExpanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
+          crossFadeState: _isExpanded
+              ? CrossFadeState.showSecond
+              : CrossFadeState.showFirst,
           duration: const Duration(milliseconds: 200),
         ),
       ],
@@ -1498,7 +1514,7 @@ class _WebPlanCard extends StatelessWidget {
     Widget content = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(
+        const Icon(
           Icons.check,
           size: 18,
           color: AppColors.success,
@@ -1516,7 +1532,7 @@ class _WebPlanCard extends StatelessWidget {
                 if (feature.suffix != null)
                   TextSpan(
                     text: ' ${feature.suffix}',
-                    style: TextStyle(color: AppColors.textSecondary),
+                    style: const TextStyle(color: AppColors.textSecondary),
                   ),
               ],
             ),
@@ -1524,7 +1540,7 @@ class _WebPlanCard extends StatelessWidget {
         ),
         if (feature.hasTooltip) ...[
           const SizedBox(width: 4),
-          Icon(
+          const Icon(
             Icons.help_outline,
             size: 14,
             color: AppColors.textTertiary,
@@ -1630,9 +1646,10 @@ class _MobilePlanCard extends StatelessWidget {
                     children: [
                       Text(
                         price,
-                        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+                        style:
+                            Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
                       ),
                       Text(
                         period,
@@ -1675,7 +1692,8 @@ class _MobilePlanCard extends StatelessWidget {
                   Icon(
                     Icons.check,
                     size: 16,
-                    color: isHighlighted ? AppColors.primary : AppColors.success,
+                    color:
+                        isHighlighted ? AppColors.primary : AppColors.success,
                   ),
                   const SizedBox(width: 8),
                   Expanded(

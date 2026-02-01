@@ -15,8 +15,10 @@ from uuid import UUID
 from typing import Optional
 from fastapi import APIRouter, HTTPException, status, UploadFile, File, Form
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
-from app.api.deps import DB, CurrentUser, ProSubscription
+from app.api.deps import DB, CurrentUser, OptionalUser, ProSubscription
+from app.api.investors import _resolve_investor_uuid
 from app.models.investor import Investor, StrategyNote
 from app.models.holdings import HoldingsChange, InvestorAction
 from app.models.company import Company, MarketPrice
@@ -34,14 +36,18 @@ from app.services.ai import (
     compare_holdings_visually,
     generate_deep_analysis_with_reasoning,
 )
+from app.services.reasoning_demo import (
+    generate_gemini_rationale,
+    to_company_rationale_response,
+)
 
 router = APIRouter()
 
 
 @router.get("/investor-summary/{investor_id}", response_model=AISummaryResponse)
 async def get_investor_ai_summary(
-    investor_id: UUID,
-    user: CurrentUser,
+    investor_id: str,
+    user: OptionalUser,
     db: DB,
     days: int = 30,
 ):
@@ -60,24 +66,29 @@ async def get_investor_ai_summary(
     Returns:
         AISummaryResponse with compliance-aware fields
     """
-    # Get investor
+    # Resolve UUID or slug
+    investor_uuid = await _resolve_investor_uuid(investor_id, db)
+
+    # Get investor with disclosure sources eagerly loaded
     investor_result = await db.execute(
-        select(Investor).where(Investor.id == investor_id, Investor.is_active == True)
+        select(Investor)
+        .options(selectinload(Investor.disclosure_sources))
+        .where(Investor.id == investor_uuid, Investor.is_active == True)
     )
     investor = investor_result.scalar_one_or_none()
-    
+
     if not investor:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Investor not found",
         )
-    
+
     # Get recent changes
     start_date = date.today() - timedelta(days=days)
     changes_result = await db.execute(
         select(HoldingsChange)
         .where(
-            HoldingsChange.investor_id == investor_id,
+            HoldingsChange.investor_id == investor_uuid,
             HoldingsChange.to_date >= start_date,
         )
         .order_by(HoldingsChange.to_date.desc())
@@ -107,8 +118,7 @@ async def get_investor_ai_summary(
 @router.post("/company-rationale", response_model=AICompanyRationaleResponse)
 async def generate_company_rationale_report(
     request: AICompanyRationaleRequest,
-    user: CurrentUser,
-    subscription: ProSubscription,  # Requires Pro subscription
+    user: OptionalUser,
     db: DB,
 ):
     """
@@ -126,35 +136,34 @@ async def generate_company_rationale_report(
     Returns:
         AICompanyRationaleResponse with compliance-aware fields
     """
-    # Get investor
+    # Resolve UUID or slug from request
+    investor_uuid = await _resolve_investor_uuid(str(request.investor_id), db)
+
+    # Get investor with disclosure sources eagerly loaded
     investor_result = await db.execute(
-        select(Investor).where(Investor.id == request.investor_id, Investor.is_active == True)
+        select(Investor)
+        .options(selectinload(Investor.disclosure_sources))
+        .where(Investor.id == investor_uuid, Investor.is_active == True)
     )
     investor = investor_result.scalar_one_or_none()
-    
+
     if not investor:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Investor not found",
         )
-    
-    # Get company
+
+    # Get company (optional — may not exist yet if company profiles haven't been refreshed)
     company_result = await db.execute(
         select(Company).where(Company.ticker == request.ticker.upper())
     )
     company = company_result.scalar_one_or_none()
-    
-    if not company:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Company not found",
-        )
-    
+
     # Get investor's actions/changes for this ticker
     actions_result = await db.execute(
         select(InvestorAction)
         .where(
-            InvestorAction.investor_id == request.investor_id,
+            InvestorAction.investor_id == investor_uuid,
             InvestorAction.ticker == request.ticker.upper(),
         )
         .order_by(InvestorAction.trade_date.desc())
@@ -165,7 +174,7 @@ async def generate_company_rationale_report(
     changes_result = await db.execute(
         select(HoldingsChange)
         .where(
-            HoldingsChange.investor_id == request.investor_id,
+            HoldingsChange.investor_id == investor_uuid,
             HoldingsChange.ticker == request.ticker.upper(),
         )
         .order_by(HoldingsChange.to_date.desc())
@@ -182,7 +191,7 @@ async def generate_company_rationale_report(
     # Get strategy notes
     notes_result = await db.execute(
         select(StrategyNote)
-        .where(StrategyNote.investor_id == request.investor_id, StrategyNote.is_active == True)
+        .where(StrategyNote.investor_id == investor_uuid, StrategyNote.is_active == True)
     )
     strategy_notes = notes_result.scalars().all()
     
@@ -198,33 +207,102 @@ async def generate_company_rationale_report(
     )
     prices = prices_result.scalars().all()
     
-    # Generate rationale
-    rationale = await generate_company_rationale(
-        investor=investor,
-        company=company,
-        actions=actions,
-        changes=changes,
-        strategy_notes=strategy_notes,
-        price_data=prices,
+    # Build activity summary from DB data
+    resolved_ticker = request.ticker.upper()
+    resolved_name = (company.name if company else None) or (
+        changes[0].company_name if changes else (
+            actions[0].company_name if actions else resolved_ticker
+        )
     )
-    
-    # Store the report for audit trail
-    ai_report = AICompanyReport(
-        user_id=user.id,
-        investor_id=investor.id,
-        ticker=request.ticker.upper(),
-        json_payload=rationale.model_dump(),
-        input_data={
-            "actions_count": len(actions),
-            "changes_count": len(changes),
-            "strategy_notes_count": len(strategy_notes),
-            "price_data_available": len(prices) > 0,
-        },
+
+    activity_lines: list[str] = []
+    change_type = "changed"
+    for c in changes[:5]:
+        ct = c.change_type.value if c.change_type else "CHANGED"
+        change_type = ct
+        delta = f"{c.shares_delta:+,.0f} shares" if c.shares_delta else ""
+        activity_lines.append(
+            f"{ct}: {c.from_date} to {c.to_date} {delta}"
+        )
+    for a in actions[:5]:
+        at = a.action_type.value if a.action_type else "TRADE"
+        activity_lines.append(
+            f"{at}: {a.trade_date} — {a.shares:,.0f} shares" if a.shares else f"{at}: {a.trade_date}"
+        )
+    activity_summary = "\n".join(activity_lines) if activity_lines else (
+        f"{investor.name} has a disclosed position in {resolved_ticker}."
     )
-    db.add(ai_report)
-    await db.commit()
-    
-    return rationale
+
+    # --- Primary: Gemini 3 Flash with Google Search grounding ---
+    import os
+    import logging
+    _logger = logging.getLogger(__name__)
+
+    rationale_dict: dict | None = None
+    if os.getenv("GEMINI_API_KEY"):
+        try:
+            gemini_result = await generate_gemini_rationale(
+                investor_name=investor.name,
+                ticker=resolved_ticker,
+                company_name=resolved_name,
+                change_type=change_type,
+                activity_summary=activity_summary,
+            )
+            rationale_dict = to_company_rationale_response(
+                gemini_result=gemini_result,
+                investor_name=investor.name,
+                company_name=resolved_name,
+                ticker=resolved_ticker,
+                activity_summary=activity_summary,
+            )
+        except Exception as e:
+            _logger.warning(f"Gemini reasoning failed for {resolved_ticker}, falling back: {e}")
+
+    # --- Fallback: ai.py generic reasoning ---
+    if rationale_dict is None:
+        try:
+            rationale_obj = await generate_company_rationale(
+                investor=investor,
+                company=company,
+                actions=actions,
+                changes=changes,
+                strategy_notes=strategy_notes,
+                price_data=prices,
+                ticker=resolved_ticker,
+            )
+            rationale_dict = rationale_obj.model_dump()
+        except Exception as e:
+            _logger.warning(f"ai.py reasoning also failed for {resolved_ticker}: {e}")
+            # Return a safe default
+            rationale_dict = {
+                "company_overview": f"{resolved_name} ({resolved_ticker})",
+                "investor_activity_summary": activity_summary,
+                "possible_rationales": [],
+                "patterns_vs_history": "",
+                "evidence_panel": None,
+                "what_is_unknown": "We do not know the exact execution prices, the investor's private reasoning, or their future intentions.",
+                "disclaimer": "This analysis is generated by AI. Do not make investment decisions based on this analysis.",
+            }
+
+    # Store the report for audit trail (only if user is authenticated)
+    if user is not None:
+        ai_report = AICompanyReport(
+            user_id=user.id,
+            investor_id=investor.id,
+            ticker=resolved_ticker,
+            json_payload=rationale_dict,
+            input_data={
+                "actions_count": len(actions),
+                "changes_count": len(changes),
+                "strategy_notes_count": len(strategy_notes),
+                "price_data_available": len(prices) > 0,
+                "engine": "gemini_6pillar" if os.getenv("GEMINI_API_KEY") else "ai_py_fallback",
+            },
+        )
+        db.add(ai_report)
+        await db.commit()
+
+    return rationale_dict
 
 
 @router.get("/history")
@@ -460,7 +538,7 @@ async def compare_holdings_charts(
 
 @router.get("/deep-analysis/{investor_id}")
 async def get_deep_analysis_with_reasoning(
-    investor_id: UUID,
+    investor_id: str,
     user: CurrentUser,
     subscription: ProSubscription,
     db: DB,
@@ -480,9 +558,13 @@ async def get_deep_analysis_with_reasoning(
     - No predictions or recommendations
     - Includes full disclaimers
     """
-    # Get investor
+    investor_uuid = await _resolve_investor_uuid(investor_id, db)
+
+    # Get investor with disclosure sources eagerly loaded
     investor_result = await db.execute(
-        select(Investor).where(Investor.id == investor_id, Investor.is_active == True)
+        select(Investor)
+        .options(selectinload(Investor.disclosure_sources))
+        .where(Investor.id == investor_uuid, Investor.is_active == True)
     )
     investor = investor_result.scalar_one_or_none()
 
@@ -497,7 +579,7 @@ async def get_deep_analysis_with_reasoning(
     changes_result = await db.execute(
         select(HoldingsChange)
         .where(
-            HoldingsChange.investor_id == investor_id,
+            HoldingsChange.investor_id == investor_uuid,
             HoldingsChange.to_date >= start_date,
         )
         .order_by(HoldingsChange.to_date.desc())

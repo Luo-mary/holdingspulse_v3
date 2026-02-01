@@ -65,11 +65,13 @@ class LandingPage extends StatelessWidget {
 
                           // Premium badge
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 6),
                             decoration: BoxDecoration(
                               color: AppColors.primary.withOpacity(0.1),
                               borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: AppColors.primary.withOpacity(0.3)),
+                              border: Border.all(
+                                  color: AppColors.primary.withOpacity(0.3)),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -82,7 +84,8 @@ class LandingPage extends StatelessWidget {
                                     shape: BoxShape.circle,
                                     boxShadow: [
                                       BoxShadow(
-                                        color: AppColors.primary.withOpacity(0.5),
+                                        color:
+                                            AppColors.primary.withOpacity(0.5),
                                         blurRadius: 6,
                                       ),
                                     ],
@@ -90,7 +93,8 @@ class LandingPage extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
-                                  AppLocalizations.of(context)?.liveTracking ?? 'LIVE TRACKING',
+                                  AppLocalizations.of(context)?.liveTracking ??
+                                      'LIVE TRACKING',
                                   style: GoogleFonts.dmSans(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
@@ -106,7 +110,8 @@ class LandingPage extends StatelessWidget {
 
                           // Hero headline
                           Text(
-                            AppLocalizations.of(context)?.landingHeadline ?? 'Track What Top\nInvestors Are Buying',
+                            AppLocalizations.of(context)?.landingHeadline ??
+                                'Track What Top\nInvestors Are Buying',
                             style: GoogleFonts.dmSans(
                               fontSize: isDesktop ? 64 : (isTablet ? 48 : 36),
                               fontWeight: FontWeight.w700,
@@ -122,7 +127,9 @@ class LandingPage extends StatelessWidget {
                           SizedBox(
                             width: isDesktop ? 560 : double.infinity,
                             child: Text(
-                              AppLocalizations.of(context)?.landingSubheadline ?? 'Monitor institutional holdings in real-time. ARK ETFs, 13F filings, and AI-powered insights delivered to your inbox.',
+                              AppLocalizations.of(context)
+                                      ?.landingSubheadline ??
+                                  'Monitor institutional holdings in real-time. ARK ETFs, 13F filings, and AI-powered insights delivered to your inbox.',
                               style: GoogleFonts.dmSans(
                                 fontSize: isDesktop ? 18 : 16,
                                 fontWeight: FontWeight.w400,
@@ -140,11 +147,14 @@ class LandingPage extends StatelessWidget {
                             runSpacing: 12,
                             children: [
                               _PrimaryButton(
-                                label: AppLocalizations.of(context)?.startFreeTrial ?? 'Start Free Trial',
+                                label: AppLocalizations.of(context)
+                                        ?.startFreeTrial ??
+                                    'Start Free Trial',
                                 onTap: () => context.go('/register'),
                               ),
                               _SecondaryButton(
-                                label: AppLocalizations.of(context)?.viewDemo ?? 'View Demo',
+                                label: AppLocalizations.of(context)?.viewDemo ??
+                                    'View Demo',
                                 onTap: () => context.go('/login'),
                               ),
                             ],
@@ -158,22 +168,34 @@ class LandingPage extends StatelessWidget {
                               children: [
                                 _FeatureCard(
                                   icon: Icons.trending_up_rounded,
-                                  title: AppLocalizations.of(context)?.realTimeUpdates ?? 'Real-Time Updates',
-                                  description: AppLocalizations.of(context)?.realTimeUpdatesDesc ?? 'Daily ARK ETF trades and quarterly 13F filings',
+                                  title: AppLocalizations.of(context)
+                                          ?.realTimeUpdates ??
+                                      'Real-Time Updates',
+                                  description: AppLocalizations.of(context)
+                                          ?.realTimeUpdatesDesc ??
+                                      'Daily ARK ETF trades and quarterly 13F filings',
                                   useExpanded: true,
                                 ),
                                 const SizedBox(width: 24),
                                 _FeatureCard(
                                   icon: Icons.auto_awesome_rounded,
-                                  title: AppLocalizations.of(context)?.aiPoweredInsights ?? 'AI Summaries',
-                                  description: AppLocalizations.of(context)?.aiPoweredInsightsDesc ?? 'Intelligent analysis of portfolio changes',
+                                  title: AppLocalizations.of(context)
+                                          ?.aiPoweredInsights ??
+                                      'AI Summaries',
+                                  description: AppLocalizations.of(context)
+                                          ?.aiPoweredInsightsDesc ??
+                                      'Intelligent analysis of portfolio changes',
                                   useExpanded: true,
                                 ),
                                 const SizedBox(width: 24),
                                 _FeatureCard(
                                   icon: Icons.notifications_active_rounded,
-                                  title: AppLocalizations.of(context)?.smartAlerts ?? 'Smart Alerts',
-                                  description: AppLocalizations.of(context)?.smartAlertsDesc ?? 'Get notified when your watchlist moves',
+                                  title: AppLocalizations.of(context)
+                                          ?.smartAlerts ??
+                                      'Smart Alerts',
+                                  description: AppLocalizations.of(context)
+                                          ?.smartAlertsDesc ??
+                                      'Get notified when your watchlist moves',
                                   useExpanded: true,
                                 ),
                               ],
@@ -183,20 +205,32 @@ class LandingPage extends StatelessWidget {
                               children: [
                                 _FeatureCard(
                                   icon: Icons.trending_up_rounded,
-                                  title: AppLocalizations.of(context)?.realTimeUpdates ?? 'Real-Time Updates',
-                                  description: AppLocalizations.of(context)?.realTimeUpdatesDesc ?? 'Daily ARK ETF trades and quarterly 13F filings',
+                                  title: AppLocalizations.of(context)
+                                          ?.realTimeUpdates ??
+                                      'Real-Time Updates',
+                                  description: AppLocalizations.of(context)
+                                          ?.realTimeUpdatesDesc ??
+                                      'Daily ARK ETF trades and quarterly 13F filings',
                                 ),
                                 const SizedBox(height: 16),
                                 _FeatureCard(
                                   icon: Icons.auto_awesome_rounded,
-                                  title: AppLocalizations.of(context)?.aiPoweredInsights ?? 'AI Summaries',
-                                  description: AppLocalizations.of(context)?.aiPoweredInsightsDesc ?? 'Intelligent analysis of portfolio changes',
+                                  title: AppLocalizations.of(context)
+                                          ?.aiPoweredInsights ??
+                                      'AI Summaries',
+                                  description: AppLocalizations.of(context)
+                                          ?.aiPoweredInsightsDesc ??
+                                      'Intelligent analysis of portfolio changes',
                                 ),
                                 const SizedBox(height: 16),
                                 _FeatureCard(
                                   icon: Icons.notifications_active_rounded,
-                                  title: AppLocalizations.of(context)?.smartAlerts ?? 'Smart Alerts',
-                                  description: AppLocalizations.of(context)?.smartAlertsDesc ?? 'Get notified when your watchlist moves',
+                                  title: AppLocalizations.of(context)
+                                          ?.smartAlerts ??
+                                      'Smart Alerts',
+                                  description: AppLocalizations.of(context)
+                                          ?.smartAlertsDesc ??
+                                      'Get notified when your watchlist moves',
                                 ),
                               ],
                             ),
@@ -450,10 +484,12 @@ class _TrustSection extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.verified_user_rounded, color: AppColors.primary, size: 20),
+          const Icon(Icons.verified_user_rounded,
+              color: AppColors.primary, size: 20),
           const SizedBox(width: 12),
           Text(
-            AppLocalizations.of(context)?.trustedByInvestors ?? 'Trusted by 10,000+ investors',
+            AppLocalizations.of(context)?.trustedByInvestors ??
+                'Trusted by 10,000+ investors',
             style: GoogleFonts.dmSans(
               fontSize: 14,
               fontWeight: FontWeight.w500,
@@ -464,10 +500,12 @@ class _TrustSection extends StatelessWidget {
             const SizedBox(width: 32),
             Container(width: 1, height: 20, color: AppColors.border),
             const SizedBox(width: 32),
-            Icon(Icons.lock_rounded, color: AppColors.textTertiary, size: 18),
+            const Icon(Icons.lock_rounded,
+                color: AppColors.textTertiary, size: 18),
             const SizedBox(width: 8),
             Text(
-              AppLocalizations.of(context)?.bankGradeSecurity ?? 'Bank-grade security',
+              AppLocalizations.of(context)?.bankGradeSecurity ??
+                  'Bank-grade security',
               style: GoogleFonts.dmSans(
                 fontSize: 14,
                 color: AppColors.textSecondary,
@@ -476,7 +514,8 @@ class _TrustSection extends StatelessWidget {
             const SizedBox(width: 32),
             Container(width: 1, height: 20, color: AppColors.border),
             const SizedBox(width: 32),
-            Icon(Icons.speed_rounded, color: AppColors.textTertiary, size: 18),
+            const Icon(Icons.speed_rounded,
+                color: AppColors.textTertiary, size: 18),
             const SizedBox(width: 8),
             Text(
               AppLocalizations.of(context)?.realTimeData ?? 'Real-time data',
@@ -503,7 +542,8 @@ class _Footer extends StatelessWidget {
         ),
       ),
       child: Text(
-        AppLocalizations.of(context)?.notFinancialAdvice ?? 'Not financial advice. Data provided for informational purposes only.',
+        AppLocalizations.of(context)?.notFinancialAdvice ??
+            'Not financial advice. Data provided for informational purposes only.',
         textAlign: TextAlign.center,
         style: GoogleFonts.dmSans(
           fontSize: 12,

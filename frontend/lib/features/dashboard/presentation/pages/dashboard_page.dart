@@ -27,19 +27,19 @@ class DashboardPage extends ConsumerWidget {
             const SizedBox(height: 32),
 
             // Recent Activity
-            _SectionHeader(title: 'RECENT ACTIVITY', action: 'View All'),
+            const _SectionHeader(title: 'RECENT ACTIVITY', action: 'View All'),
             const SizedBox(height: 16),
             _ActivityList(),
             const SizedBox(height: 32),
 
             // Top Movers
-            _SectionHeader(title: 'TOP MOVERS'),
+            const _SectionHeader(title: 'TOP MOVERS'),
             const SizedBox(height: 16),
             _TopMoversSection(),
             const SizedBox(height: 32),
 
             // Quick Actions
-            _SectionHeader(title: 'QUICK ACTIONS'),
+            const _SectionHeader(title: 'QUICK ACTIONS'),
             const SizedBox(height: 16),
             _QuickActionsSection(),
             const SizedBox(height: 24),
@@ -85,7 +85,8 @@ class _DashboardHeader extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppColors.positive.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppColors.positive.withValues(alpha: 0.3)),
+            border:
+                Border.all(color: AppColors.positive.withValues(alpha: 0.3)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -130,24 +131,51 @@ class _StatsSection extends StatelessWidget {
         final isWide = constraints.maxWidth >= 600;
 
         if (isWide) {
-          return Row(
-            children: const [
-              Expanded(child: _StatCard(label: 'Watching', value: '1', icon: Icons.visibility_outlined, trend: null)),
+          return const Row(
+            children: [
+              Expanded(
+                  child: _StatCard(
+                      label: 'Watching',
+                      value: '1',
+                      icon: Icons.visibility_outlined,
+                      trend: null)),
               SizedBox(width: 16),
-              Expanded(child: _StatCard(label: 'Updates Today', value: '3', icon: Icons.update_rounded, trend: '+2')),
+              Expanded(
+                  child: _StatCard(
+                      label: 'Updates Today',
+                      value: '3',
+                      icon: Icons.update_rounded,
+                      trend: '+2')),
               SizedBox(width: 16),
-              Expanded(child: _StatCard(label: 'Portfolio Changes', value: '12', icon: Icons.swap_horiz_rounded, trend: '+5')),
+              Expanded(
+                  child: _StatCard(
+                      label: 'Portfolio Changes',
+                      value: '12',
+                      icon: Icons.swap_horiz_rounded,
+                      trend: '+5')),
             ],
           );
         }
 
-        return Column(
-          children: const [
-            _StatCard(label: 'Watching', value: '1', icon: Icons.visibility_outlined, trend: null),
+        return const Column(
+          children: [
+            _StatCard(
+                label: 'Watching',
+                value: '1',
+                icon: Icons.visibility_outlined,
+                trend: null),
             SizedBox(height: 12),
-            _StatCard(label: 'Updates Today', value: '3', icon: Icons.update_rounded, trend: '+2'),
+            _StatCard(
+                label: 'Updates Today',
+                value: '3',
+                icon: Icons.update_rounded,
+                trend: '+2'),
             SizedBox(height: 12),
-            _StatCard(label: 'Portfolio Changes', value: '12', icon: Icons.swap_horiz_rounded, trend: '+5'),
+            _StatCard(
+                label: 'Portfolio Changes',
+                value: '12',
+                icon: Icons.swap_horiz_rounded,
+                trend: '+5'),
           ],
         );
       },
@@ -214,7 +242,8 @@ class _StatCard extends StatelessWidget {
                     if (trend != null) ...[
                       const SizedBox(width: 8),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
                           color: AppColors.positive.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(4),
@@ -393,7 +422,8 @@ class _ActivityRow extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary, size: 20),
+                  const Icon(Icons.chevron_right_rounded,
+                      color: AppColors.textTertiary, size: 20),
                 ],
               ),
             ],
@@ -407,10 +437,10 @@ class _ActivityRow extends StatelessWidget {
 class _TopMoversSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return Wrap(
+    return const Wrap(
       spacing: 10,
       runSpacing: 10,
-      children: const [
+      children: [
         _MoverChip(ticker: 'TSLA', change: '+2', isPositive: true),
         _MoverChip(ticker: 'NVDA', change: '+3', isPositive: true),
         _MoverChip(ticker: 'COIN', change: '-1', isPositive: false),
@@ -452,14 +482,18 @@ class _MoverChip extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Icon(
-            isPositive ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
+            isPositive
+                ? Icons.arrow_upward_rounded
+                : Icons.arrow_downward_rounded,
             color: color,
             size: 14,
           ),
           const SizedBox(width: 2),
           Text(
             change,
-            style: isPositive ? AppTextStyles.positive(size: 13) : AppTextStyles.negative(size: 13),
+            style: isPositive
+                ? AppTextStyles.positive(size: 13)
+                : AppTextStyles.negative(size: 13),
           ),
         ],
       ),

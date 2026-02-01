@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 from uuid import UUID
 
 from app.worker import celery_app
-from app.database import AsyncSessionLocal
+from app.tasks.ingestion import _make_task_session_factory
 from app.models.user import User, UserEmail
 from app.models.investor import Investor
 from app.models.watchlist import Watchlist, WatchlistItem, NotificationFrequency
@@ -39,7 +39,8 @@ async def _notify_holdings_change_async(investor_id: str, change_date: str):
     """Async implementation of holdings change notification."""
     logger.info(f"Processing notifications for investor {investor_id}")
     
-    async with AsyncSessionLocal() as db:
+    TaskSession = _make_task_session_factory()
+    async with TaskSession() as db:
         # Get investor
         result = await db.execute(
             select(Investor).where(Investor.id == investor_id)
@@ -178,7 +179,8 @@ async def _send_daily_digest_async():
     """Async implementation of daily digest."""
     logger.info("Sending daily digests")
     
-    async with AsyncSessionLocal() as db:
+    TaskSession = _make_task_session_factory()
+    async with TaskSession() as db:
         # Get Pro users with daily digest preference
         result = await db.execute(
             select(User)
@@ -263,7 +265,8 @@ async def _send_weekly_digest_async():
     """Async implementation of weekly digest."""
     logger.info("Sending weekly digests")
     
-    async with AsyncSessionLocal() as db:
+    TaskSession = _make_task_session_factory()
+    async with TaskSession() as db:
         # Get all active users with weekly digest preference
         today = date.today()
         week_start = today - timedelta(days=7)

@@ -8,7 +8,6 @@ import httpx
 from bs4 import BeautifulSoup
 
 from app.worker import celery_app
-from app.database import AsyncSessionLocal
 from app.models.investor import Investor, DisclosureSourceType, DisclosureSource
 from app.models.holdings import (
     HoldingsSnapshot,
@@ -22,19 +21,48 @@ from app.services.diff import compute_holdings_diff, diff_to_db_model
 from app.services.market_data import get_price_range, get_single_day_price
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 
 logger = logging.getLogger(__name__)
 
-# ARK ETF trade data URLs
+
+def _make_task_session_factory():
+    """Create a fresh async engine and session factory for Celery task context.
+
+    Celery workers fork from the parent process, so the module-level engine's
+    connection pool is bound to the parent's event loop.  Each task needs its
+    own engine to avoid 'Future attached to a different loop' errors.
+    """
+    from app.config import settings
+
+    database_url = settings.database_url.replace(
+        "postgresql://", "postgresql+asyncpg://"
+    )
+    engine = create_async_engine(
+        database_url,
+        echo=False,
+        pool_pre_ping=True,
+        pool_size=5,
+        max_overflow=5,
+    )
+    return async_sessionmaker(
+        engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+        autocommit=False,
+        autoflush=False,
+    )
+
+# ARK ETF trade data URLs (assets.ark-funds.com CDN)
 ARK_FUNDS = {
-    "ARKK": "https://ark-funds.com/wp-content/uploads/funds-etf-csv/ARK_INNOVATION_ETF_ARKK_HOLDINGS.csv",
-    "ARKW": "https://ark-funds.com/wp-content/uploads/funds-etf-csv/ARK_NEXT_GENERATION_INTERNET_ETF_ARKW_HOLDINGS.csv",
-    "ARKG": "https://ark-funds.com/wp-content/uploads/funds-etf-csv/ARK_GENOMIC_REVOLUTION_ETF_ARKG_HOLDINGS.csv",
-    "ARKF": "https://ark-funds.com/wp-content/uploads/funds-etf-csv/ARK_FINTECH_INNOVATION_ETF_ARKF_HOLDINGS.csv",
-    "ARKQ": "https://ark-funds.com/wp-content/uploads/funds-etf-csv/ARK_AUTONOMOUS_TECH._&_ROBOTICS_ETF_ARKQ_HOLDINGS.csv",
+    "ARKK": "https://assets.ark-funds.com/fund-documents/funds-etf-csv/ARK_INNOVATION_ETF_ARKK_HOLDINGS.csv",
+    "ARKW": "https://assets.ark-funds.com/fund-documents/funds-etf-csv/ARK_NEXT_GENERATION_INTERNET_ETF_ARKW_HOLDINGS.csv",
+    "ARKG": "https://assets.ark-funds.com/fund-documents/funds-etf-csv/ARK_GENOMIC_REVOLUTION_ETF_ARKG_HOLDINGS.csv",
+    "ARKF": "https://assets.ark-funds.com/fund-documents/funds-etf-csv/ARK_FINTECH_INNOVATION_ETF_ARKF_HOLDINGS.csv",
+    "ARKQ": "https://assets.ark-funds.com/fund-documents/funds-etf-csv/ARK_AUTONOMOUS_TECH._&_ROBOTICS_ETF_ARKQ_HOLDINGS.csv",
 }
 
-ARK_TRADES_URL = "https://ark-funds.com/auto/trades/ARK_Trades.csv"
+ARK_TRADES_URL = "https://www.ark-funds.com/auto/trades/ARK_Trades.csv"
 
 
 @celery_app.task(bind=True, max_retries=3)
@@ -55,8 +83,9 @@ def ingest_ark_holdings(self):
 async def _ingest_ark_holdings_async():
     """Async implementation of ARK holdings ingestion."""
     logger.info("Starting ARK holdings ingestion")
-    
-    async with AsyncSessionLocal() as db:
+
+    TaskSession = _make_task_session_factory()
+    async with TaskSession() as db:
         # Get ARK investors with ETF holdings disclosure sources
         result = await db.execute(
             select(Investor)
@@ -98,35 +127,51 @@ async def ingest_ark_fund(db, investor: Investor):
     
     logger.info(f"Fetching {fund_code} holdings from {url}")
     
-    async with httpx.AsyncClient() as client:
+    headers = {
+        "User-Agent": "Mozilla/5.0 (compatible; HoldingsPulse/1.0)",
+    }
+    async with httpx.AsyncClient(follow_redirects=True, headers=headers) as client:
         response = await client.get(url, timeout=60.0)
         response.raise_for_status()
         csv_content = response.text
-    
-    # Parse CSV
+
+    # Parse CSV — normalise column names to handle format variations
     reader = csv.DictReader(io.StringIO(csv_content))
     holdings = []
     snapshot_date = None
-    
+
+    def _col(row, *candidates, default=""):
+        """Return the first matching column value from a row."""
+        for c in candidates:
+            if c in row and row[c]:
+                return row[c].strip()
+        return default
+
     for row in reader:
-        # Skip empty rows
-        if not row.get("ticker"):
+        ticker = _col(row, "ticker")
+        if not ticker:
             continue
-        
+
         # Get date from first row
-        if snapshot_date is None and row.get("date"):
-            try:
-                snapshot_date = datetime.strptime(row["date"], "%m/%d/%Y").date()
-            except ValueError:
-                snapshot_date = date.today()
-        
+        if snapshot_date is None:
+            date_str = _col(row, "date")
+            if date_str:
+                try:
+                    snapshot_date = datetime.strptime(date_str, "%m/%d/%Y").date()
+                except ValueError:
+                    snapshot_date = date.today()
+
+        shares_str = _col(row, "shares").replace(",", "")
+        mv_str = _col(row, "market value ($)", "market value($)").replace(",", "").replace("$", "")
+        wt_str = _col(row, "weight (%)", "weight(%)").replace("%", "")
+
         holdings.append({
-            "ticker": row.get("ticker", "").strip(),
-            "company_name": row.get("company", "").strip(),
-            "cusip": row.get("cusip", "").strip(),
-            "shares": Decimal(row.get("shares", "0").replace(",", "")) if row.get("shares") else None,
-            "market_value": Decimal(row.get("market value($)", "0").replace(",", "").replace("$", "")) if row.get("market value($)") else None,
-            "weight_percent": Decimal(row.get("weight(%)", "0").replace("%", "")) if row.get("weight(%)") else None,
+            "ticker": ticker,
+            "company_name": _col(row, "company"),
+            "cusip": _col(row, "cusip"),
+            "shares": Decimal(shares_str) if shares_str else None,
+            "market_value": Decimal(mv_str) if mv_str else None,
+            "weight_percent": Decimal(wt_str) if wt_str else None,
         })
     
     if not holdings:
@@ -233,7 +278,10 @@ async def ingest_ark_trades(db):
     """Ingest ARK daily trades."""
     logger.info("Fetching ARK trades")
     
-    async with httpx.AsyncClient() as client:
+    headers = {
+        "User-Agent": "Mozilla/5.0 (compatible; HoldingsPulse/1.0)",
+    }
+    async with httpx.AsyncClient(follow_redirects=True, headers=headers) as client:
         response = await client.get(ARK_TRADES_URL, timeout=60.0)
         response.raise_for_status()
         csv_content = response.text
@@ -318,8 +366,9 @@ def check_13f_filings(self):
 async def _check_13f_filings_async():
     """Async implementation of 13F filing check."""
     logger.info("Checking for new 13F filings")
-    
-    async with AsyncSessionLocal() as db:
+
+    TaskSession = _make_task_session_factory()
+    async with TaskSession() as db:
         result = await db.execute(
             select(Investor)
             .join(DisclosureSource)
@@ -340,12 +389,21 @@ async def _check_13f_filings_async():
 
 async def check_investor_13f(db, investor: Investor):
     """Check for new 13F filing for an investor."""
-    cik = investor.cik_number.zfill(10)  # CIK must be 10 digits
+    # Get CIK from the 13F disclosure source config
+    sec_source = next(
+        (ds for ds in investor.disclosure_sources
+         if ds.source_type == DisclosureSourceType.SEC_13F and ds.source_config),
+        None,
+    )
+    if not sec_source or not sec_source.source_config.get("cik"):
+        logger.warning(f"No CIK configured for {investor.name}")
+        return
+    cik = sec_source.source_config["cik"].lstrip("0").zfill(10)  # CIK must be 10 digits
     
     # SEC EDGAR API endpoint for filings
     url = f"https://data.sec.gov/submissions/CIK{cik}.json"
     
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(follow_redirects=True) as client:
         client.headers["User-Agent"] = "HoldingsPulse holdings@example.com"
         response = await client.get(url, timeout=30.0)
         response.raise_for_status()
@@ -390,15 +448,40 @@ async def ingest_13f_filing(
     filing_date: date,
 ):
     """Ingest a 13F filing."""
-    # Get the XML info table
-    xml_url = f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/primary_doc.xml"
-    
-    async with httpx.AsyncClient() as client:
-        client.headers["User-Agent"] = "HoldingsPulse holdings@example.com"
+    headers = {"User-Agent": "HoldingsPulse holdings@example.com"}
+
+    # Discover the correct XML info table URL from the filing index
+    index_url = f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/index.json"
+    async with httpx.AsyncClient(follow_redirects=True, headers=headers) as client:
+        idx_resp = await client.get(index_url, timeout=30.0)
+        idx_resp.raise_for_status()
+        idx_data = idx_resp.json()
+
+    # Find the info table XML — look for the file containing "infotable" or ending with .xml
+    xml_filename = None
+    for item in idx_data.get("directory", {}).get("item", []):
+        name_lower = item.get("name", "").lower()
+        if "infotable" in name_lower and name_lower.endswith(".xml"):
+            xml_filename = item["name"]
+            break
+    if not xml_filename:
+        # Fallback: any XML file that's not the primary doc
+        for item in idx_data.get("directory", {}).get("item", []):
+            name_lower = item.get("name", "").lower()
+            if name_lower.endswith(".xml") and "primary" not in name_lower:
+                xml_filename = item["name"]
+                break
+    if not xml_filename:
+        xml_filename = "primary_doc.xml"
+
+    xml_url = f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/{xml_filename}"
+    logger.info(f"Fetching 13F XML from {xml_url}")
+
+    async with httpx.AsyncClient(follow_redirects=True, headers=headers) as client:
         response = await client.get(xml_url, timeout=60.0)
         response.raise_for_status()
         xml_content = response.text
-    
+
     # Parse XML
     soup = BeautifulSoup(xml_content, "lxml-xml")
     info_tables = soup.find_all("infoTable")
@@ -417,7 +500,7 @@ async def ingest_13f_filing(
                 "company_name": name.text if name else "",
                 "cusip": cusip.text if cusip else "",
                 "shares": Decimal(shares.text.replace(",", "")) if shares else None,
-                "market_value": Decimal(value.text.replace(",", "")) * 1000 if value else None,  # Value is in thousands
+                "market_value": Decimal(value.text.replace(",", "")) if value else None,
             })
     
     if not holdings:
@@ -531,7 +614,8 @@ def ingest_single_investor(investor_id: str):
 
 async def _ingest_single_investor_async(investor_id: str):
     """Async implementation of single investor ingestion."""
-    async with AsyncSessionLocal() as db:
+    TaskSession = _make_task_session_factory()
+    async with TaskSession() as db:
         result = await db.execute(
             select(Investor)
             .where(Investor.id == investor_id)

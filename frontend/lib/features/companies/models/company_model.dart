@@ -1,4 +1,5 @@
 /// Company data models for HoldingsPulse.
+library;
 
 class LiveQuoteModel {
   final String ticker;

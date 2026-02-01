@@ -94,11 +94,11 @@ class _CompanyDetailPageState extends ConsumerState<CompanyDetailPage> {
                             // Real-time price display below ticker
                             _HeaderRealtimePrice(ticker: widget.ticker),
                             const SizedBox(height: 8),
-                            Row(
+                            const Row(
                               children: [
-                                const _InfoChip(label: 'NASDAQ'),
-                                const SizedBox(width: 8),
-                                const _InfoChip(label: 'Live'),
+                                _InfoChip(label: 'NASDAQ'),
+                                SizedBox(width: 8),
+                                _InfoChip(label: 'Live'),
                               ],
                             ),
                           ],
@@ -141,32 +141,42 @@ class _CompanyDetailPageState extends ConsumerState<CompanyDetailPage> {
                           child: SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
                             child: Row(
-                              children: ['1d', '1w', '1m', '3m', '6m', '1y', '5y', 'all'].map((range) {
-                              final isSelected = range == _selectedRange;
-                              return Padding(
-                                padding: const EdgeInsets.only(left: 4),
-                                child: TextButton(
-                                  onPressed: () {
-                                    setState(() {
-                                      _selectedRange = range;
-                                    });
-                                  },
-                                  style: TextButton.styleFrom(
-                                    backgroundColor: isSelected
-                                        ? AppColors.primary.withAlpha(26)
-                                        : null,
-                                    foregroundColor: isSelected
-                                        ? AppColors.primary
-                                        : AppColors.textSecondary,
-                                    minimumSize: const Size(36, 28),
-                                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                              children: [
+                                '1d',
+                                '1w',
+                                '1m',
+                                '3m',
+                                '6m',
+                                '1y',
+                                '5y',
+                                'all'
+                              ].map((range) {
+                                final isSelected = range == _selectedRange;
+                                return Padding(
+                                  padding: const EdgeInsets.only(left: 4),
+                                  child: TextButton(
+                                    onPressed: () {
+                                      setState(() {
+                                        _selectedRange = range;
+                                      });
+                                    },
+                                    style: TextButton.styleFrom(
+                                      backgroundColor: isSelected
+                                          ? AppColors.primary.withAlpha(26)
+                                          : null,
+                                      foregroundColor: isSelected
+                                          ? AppColors.primary
+                                          : AppColors.textSecondary,
+                                      minimumSize: const Size(36, 28),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8),
+                                    ),
+                                    child: Text(
+                                      range.toUpperCase(),
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
                                   ),
-                                  child: Text(
-                                    range.toUpperCase(),
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
-                                ),
-                              );
+                                );
                               }).toList(),
                             ),
                           ),
@@ -327,7 +337,8 @@ class _HeaderRealtimePrice extends ConsumerStatefulWidget {
   const _HeaderRealtimePrice({required this.ticker});
 
   @override
-  ConsumerState<_HeaderRealtimePrice> createState() => _HeaderRealtimePriceState();
+  ConsumerState<_HeaderRealtimePrice> createState() =>
+      _HeaderRealtimePriceState();
 }
 
 class _HeaderRealtimePriceState extends ConsumerState<_HeaderRealtimePrice>
@@ -421,9 +432,13 @@ class _HeaderRealtimePriceState extends ConsumerState<_HeaderRealtimePrice>
                     // Price
                     Text(
                       '\$${price.price.toStringAsFixed(2)}',
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      style: Theme.of(context)
+                          .textTheme
+                          .headlineSmall
+                          ?.copyWith(
                             fontWeight: FontWeight.bold,
-                            color: _priceUp ? AppColors.success : AppColors.error,
+                            color:
+                                _priceUp ? AppColors.success : AppColors.error,
                           ),
                     ),
                     const SizedBox(width: 8),
@@ -451,7 +466,7 @@ class _HeaderRealtimePriceState extends ConsumerState<_HeaderRealtimePrice>
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
+            const SizedBox(
               width: 12,
               height: 12,
               child: CircularProgressIndicator(
@@ -472,7 +487,7 @@ class _HeaderRealtimePriceState extends ConsumerState<_HeaderRealtimePrice>
       loading: () => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
+          const SizedBox(
             width: 12,
             height: 12,
             child: CircularProgressIndicator(
@@ -823,9 +838,12 @@ class _DailyStatsCard extends StatelessWidget {
             spacing: 32,
             runSpacing: 16,
             children: [
-              _StatItem(label: 'Open', value: '\$${quote.open.toStringAsFixed(2)}'),
-              _StatItem(label: 'High', value: '\$${quote.high.toStringAsFixed(2)}'),
-              _StatItem(label: 'Low', value: '\$${quote.low.toStringAsFixed(2)}'),
+              _StatItem(
+                  label: 'Open', value: '\$${quote.open.toStringAsFixed(2)}'),
+              _StatItem(
+                  label: 'High', value: '\$${quote.high.toStringAsFixed(2)}'),
+              _StatItem(
+                  label: 'Low', value: '\$${quote.low.toStringAsFixed(2)}'),
               _StatItem(
                 label: 'Prev Close',
                 value: '\$${quote.previousClose.toStringAsFixed(2)}',

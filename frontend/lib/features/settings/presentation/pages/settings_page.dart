@@ -68,7 +68,10 @@ class SettingsPage extends ConsumerWidget {
                             children: [
                               Text(
                                 authState.user?.name ?? 'Set your name',
-                                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleLarge
+                                    ?.copyWith(
                                       fontWeight: FontWeight.w600,
                                       color: authState.user?.name != null
                                           ? null
@@ -78,7 +81,10 @@ class SettingsPage extends ConsumerWidget {
                               const SizedBox(height: 4),
                               Text(
                                 authState.user?.email ?? '',
-                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.copyWith(
                                       color: AppColors.textSecondary,
                                     ),
                               ),
@@ -260,7 +266,8 @@ class SettingsPage extends ConsumerWidget {
                       Consumer(
                         builder: (context, ref, child) {
                           final currentLocale = ref.watch(localeProvider);
-                          final currentLang = currentLocale?.languageCode ?? 'en';
+                          final currentLang =
+                              currentLocale?.languageCode ?? 'en';
                           return _SettingsItem(
                             icon: Icons.language,
                             title: l10n.language,
@@ -311,12 +318,14 @@ class SettingsPage extends ConsumerWidget {
                       _SettingsItem(
                         icon: Icons.description_outlined,
                         title: l10n.termsOfService,
-                        onTap: () => _openUrl('https://holdingspulse.com/terms'),
+                        onTap: () =>
+                            _openUrl('https://holdingspulse.com/terms'),
                       ),
                       _SettingsItem(
                         icon: Icons.privacy_tip_outlined,
                         title: l10n.privacyPolicy,
-                        onTap: () => _openUrl('https://holdingspulse.com/privacy'),
+                        onTap: () =>
+                            _openUrl('https://holdingspulse.com/privacy'),
                       ),
                     ],
                   ),
@@ -477,7 +486,8 @@ class SettingsPage extends ConsumerWidget {
               Navigator.pop(context);
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text('Verification email sent! Please check your inbox.'),
+                  content:
+                      Text('Verification email sent! Please check your inbox.'),
                   behavior: SnackBarBehavior.floating,
                 ),
               );
@@ -592,9 +602,10 @@ class SettingsPage extends ConsumerWidget {
                         const SizedBox(height: 4),
                         Text(
                           'Contact us at support@holdingspulse.com',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: AppColors.textSecondary,
-                              ),
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: AppColors.textSecondary,
+                                  ),
                         ),
                       ],
                     ),
@@ -766,7 +777,7 @@ class _SettingsSection extends StatelessWidget {
           for (var i = 0; i < children.length; i++) ...[
             children[i],
             if (i < children.length - 1)
-              Divider(height: 1, color: AppColors.border),
+              const Divider(height: 1, color: AppColors.border),
           ],
         ],
       ),
@@ -890,9 +901,7 @@ class _EmailItem extends StatelessWidget {
                     Icon(
                       isVerified ? Icons.verified : Icons.pending,
                       size: 14,
-                      color: isVerified
-                          ? AppColors.success
-                          : AppColors.warning,
+                      color: isVerified ? AppColors.success : AppColors.warning,
                     ),
                     const SizedBox(width: 4),
                     Text(
@@ -969,7 +978,7 @@ class _UserAvatar extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         shape: BoxShape.circle,
         gradient: AppColors.primaryGradient,
       ),
@@ -1040,7 +1049,8 @@ class _ProfileSheetState extends State<_ProfileSheet> {
   Future<void> _removeAvatar() async {
     setState(() => _isUploadingAvatar = true);
 
-    final success = await widget.ref.read(authStateProvider.notifier).removeAvatar();
+    final success =
+        await widget.ref.read(authStateProvider.notifier).removeAvatar();
 
     if (mounted) {
       setState(() => _isUploadingAvatar = false);
@@ -1131,7 +1141,7 @@ class _ProfileSheetState extends State<_ProfileSheet> {
             child: Stack(
               children: [
                 _isUploadingAvatar
-                    ? SizedBox(
+                    ? const SizedBox(
                         width: 100,
                         height: 100,
                         child: CircularProgressIndicator(
@@ -1154,7 +1164,8 @@ class _ProfileSheetState extends State<_ProfileSheet> {
                       border: Border.all(color: AppColors.surface, width: 2),
                     ),
                     child: PopupMenuButton<String>(
-                      icon: const Icon(Icons.camera_alt, color: Colors.white, size: 20),
+                      icon: const Icon(Icons.camera_alt,
+                          color: Colors.white, size: 20),
                       padding: EdgeInsets.zero,
                       onSelected: (value) {
                         if (value == 'upload') {
@@ -1179,9 +1190,11 @@ class _ProfileSheetState extends State<_ProfileSheet> {
                             value: 'remove',
                             child: Row(
                               children: [
-                                Icon(Icons.delete_outline, color: AppColors.error),
+                                Icon(Icons.delete_outline,
+                                    color: AppColors.error),
                                 SizedBox(width: 8),
-                                Text('Remove Photo', style: TextStyle(color: AppColors.error)),
+                                Text('Remove Photo',
+                                    style: TextStyle(color: AppColors.error)),
                               ],
                             ),
                           ),
@@ -1347,8 +1360,11 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
             decoration: InputDecoration(
               labelText: 'Current Password',
               suffixIcon: IconButton(
-                icon: Icon(_showCurrentPassword ? Icons.visibility_off : Icons.visibility),
-                onPressed: () => setState(() => _showCurrentPassword = !_showCurrentPassword),
+                icon: Icon(_showCurrentPassword
+                    ? Icons.visibility_off
+                    : Icons.visibility),
+                onPressed: () => setState(
+                    () => _showCurrentPassword = !_showCurrentPassword),
               ),
             ),
           ),
@@ -1360,8 +1376,10 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
               labelText: 'New Password',
               helperText: 'At least 8 characters',
               suffixIcon: IconButton(
-                icon: Icon(_showNewPassword ? Icons.visibility_off : Icons.visibility),
-                onPressed: () => setState(() => _showNewPassword = !_showNewPassword),
+                icon: Icon(
+                    _showNewPassword ? Icons.visibility_off : Icons.visibility),
+                onPressed: () =>
+                    setState(() => _showNewPassword = !_showNewPassword),
               ),
             ),
           ),
@@ -1372,8 +1390,11 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
             decoration: InputDecoration(
               labelText: 'Confirm New Password',
               suffixIcon: IconButton(
-                icon: Icon(_showConfirmPassword ? Icons.visibility_off : Icons.visibility),
-                onPressed: () => setState(() => _showConfirmPassword = !_showConfirmPassword),
+                icon: Icon(_showConfirmPassword
+                    ? Icons.visibility_off
+                    : Icons.visibility),
+                onPressed: () => setState(
+                    () => _showConfirmPassword = !_showConfirmPassword),
               ),
             ),
           ),
@@ -1514,13 +1535,15 @@ class _LanguageSelectorSheet extends StatelessWidget {
             Expanded(
               child: ListView(
                 controller: scrollController,
-                children: _languages.map((lang) => _LanguageOption(
-                  code: lang.$1,
-                  name: lang.$2,
-                  flag: lang.$3,
-                  isSelected: currentLanguage == lang.$1,
-                  onTap: () => onSelect(lang.$1),
-                )).toList(),
+                children: _languages
+                    .map((lang) => _LanguageOption(
+                          code: lang.$1,
+                          name: lang.$2,
+                          flag: lang.$3,
+                          isSelected: currentLanguage == lang.$1,
+                          onTap: () => onSelect(lang.$1),
+                        ))
+                    .toList(),
               ),
             ),
           ],
@@ -1619,9 +1642,11 @@ class _TimezoneSelectorSheetState extends State<_TimezoneSelectorSheet> {
   List<(String, String, int)> get _filteredTimezones {
     if (_searchQuery.isEmpty) return _timezones;
     final query = _searchQuery.toLowerCase();
-    return _timezones.where((tz) =>
-        tz.$1.toLowerCase().contains(query) ||
-        tz.$2.toLowerCase().contains(query)).toList();
+    return _timezones
+        .where((tz) =>
+            tz.$1.toLowerCase().contains(query) ||
+            tz.$2.toLowerCase().contains(query))
+        .toList();
   }
 
   String _formatUtcOffset(int hours) {

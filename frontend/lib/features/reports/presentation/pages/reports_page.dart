@@ -61,7 +61,7 @@ class ReportsPage extends ConsumerWidget {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Text(
+                            const Text(
                               '3 unread',
                               style: TextStyle(
                                 color: AppColors.primary,
@@ -252,9 +252,8 @@ class _ReportCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
-        color: isUnread
-            ? AppColors.primary.withOpacity(0.05)
-            : AppColors.surface,
+        color:
+            isUnread ? AppColors.primary.withOpacity(0.05) : AppColors.surface,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           onTap: onTap,
@@ -515,7 +514,7 @@ class _ReportDetailSheet extends StatelessWidget {
                     ),
               ),
               const SizedBox(height: 12),
-              _DetailTradeItem(
+              const _DetailTradeItem(
                 ticker: 'TSLA',
                 name: 'Tesla Inc.',
                 action: 'Added',
@@ -523,7 +522,7 @@ class _ReportDetailSheet extends StatelessWidget {
                 priceRange: '\$180 - \$195',
                 isPositive: true,
               ),
-              _DetailTradeItem(
+              const _DetailTradeItem(
                 ticker: 'COIN',
                 name: 'Coinbase Global',
                 action: 'New Position',
@@ -541,7 +540,7 @@ class _ReportDetailSheet extends StatelessWidget {
                     ),
               ),
               const SizedBox(height: 12),
-              _DetailTradeItem(
+              const _DetailTradeItem(
                 ticker: 'ROKU',
                 name: 'Roku Inc.',
                 action: 'Reduced',
@@ -671,9 +670,8 @@ class _DetailTradeItem extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
-                          color: isPositive
-                              ? AppColors.success
-                              : AppColors.error,
+                          color:
+                              isPositive ? AppColors.success : AppColors.error,
                         ),
                       ),
                     ),

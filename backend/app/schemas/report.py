@@ -26,6 +26,7 @@ class SignalCategory(str, enum.Enum):
     INVESTOR_STRATEGY = "investor_strategy"   # Strategy notes/letters
     DISCLOSURE_METADATA = "disclosure_metadata"  # Filing dates, disclosure type
     HISTORICAL_PATTERN = "historical_pattern"  # Past behavior patterns
+    WEB_SEARCH = "web_search"                   # Google Search grounding results
 
 
 class EvidenceSignal(BaseModel):
@@ -356,7 +357,7 @@ class ReportListResponse(BaseModel):
 
 class AICompanyRationaleRequest(BaseModel):
     """Request for AI company rationale."""
-    investor_id: UUID
+    investor_id: str  # UUID or slug
     ticker: str
 
 
@@ -733,7 +734,7 @@ class EvidenceBuilder:
         for signal in self.signals:
             value_str = f" = {signal.value}" if signal.value else ""
             lines.append(
-                f"- [{signal.signal_id}] ({signal.category.value}) {signal.description}{value_str} "
+                f"- [{signal.signal_id}] ({signal.category}) {signal.description}{value_str} "
                 f"(Source: {signal.source})"
             )
         

@@ -43,7 +43,7 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
 
     return Scaffold(
       body: Container(
-        decoration: BoxDecoration(
+        decoration: const BoxDecoration(
           gradient: AppColors.heroGradient,
         ),
         child: Center(
@@ -110,7 +110,8 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
                               const SizedBox(height: 20),
                               Text(
                                 'Check your email',
-                                style: Theme.of(context).textTheme.headlineMedium,
+                                style:
+                                    Theme.of(context).textTheme.headlineMedium,
                               ),
                               const SizedBox(height: 12),
                               Text(
@@ -162,8 +163,9 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
                                 SizedBox(
                                   height: 52,
                                   child: ElevatedButton(
-                                    onPressed:
-                                        authState.isLoading ? null : _handleSubmit,
+                                    onPressed: authState.isLoading
+                                        ? null
+                                        : _handleSubmit,
                                     child: authState.isLoading
                                         ? const SizedBox(
                                             width: 24,

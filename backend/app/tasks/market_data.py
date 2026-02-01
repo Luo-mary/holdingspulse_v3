@@ -3,7 +3,7 @@ import logging
 from datetime import date, datetime, timedelta
 
 from app.worker import celery_app
-from app.database import AsyncSessionLocal
+from app.tasks.ingestion import _make_task_session_factory
 from app.models.company import Company, MarketPrice
 from app.models.holdings import HoldingsChange
 from app.services.market_data import fetch_price_data, fetch_company_profile
@@ -23,7 +23,7 @@ async def _refresh_company_profiles_async():
     """Async implementation of company profile refresh."""
     logger.info("Refreshing company profiles")
     
-    async with AsyncSessionLocal() as db:
+    async with _make_task_session_factory()() as db:
         # Get all unique tickers from holdings changes
         result = await db.execute(
             select(distinct(HoldingsChange.ticker))
@@ -105,7 +105,7 @@ async def _fetch_historical_prices_async(ticker: str, days: int):
         logger.warning(f"No price data fetched for {ticker}")
         return
     
-    async with AsyncSessionLocal() as db:
+    async with _make_task_session_factory()() as db:
         for price in prices:
             # Check if exists
             existing = await db.execute(
@@ -147,7 +147,7 @@ async def _update_prices_for_changes_async(change_date: str):
     change_date_obj = date.fromisoformat(change_date)
     logger.info(f"Updating prices for changes on {change_date_obj}")
     
-    async with AsyncSessionLocal() as db:
+    async with _make_task_session_factory()() as db:
         # Get changes without prices
         result = await db.execute(
             select(HoldingsChange).where(

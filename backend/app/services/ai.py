@@ -121,15 +121,19 @@ def get_disclosure_context(investor: Investor) -> dict:
     transparency_score = investor.transparency_score or 50
     transparency_label = investor.transparency_label or TransparencyLabel.MEDIUM
     transparency_explanation = investor.transparency_explanation or ""
-    
+
+    # Safely get .value from enums that might already be strings
+    def _enum_val(v):
+        return v.value if hasattr(v, 'value') else str(v)
+
     context = {
-        "investor_type": investor.investor_type.value,
+        "investor_type": _enum_val(investor.investor_type),
         "investor_type_label": _get_investor_type_label(investor.investor_type),
-        "update_frequency": investor.expected_update_frequency.value,
+        "update_frequency": _enum_val(investor.expected_update_frequency),
         "typical_delay_days": investor.typical_reporting_delay_days or 0,
         # Transparency info (NOT performance indicator)
         "transparency_score": transparency_score,
-        "transparency_label": transparency_label.value,
+        "transparency_label": _enum_val(transparency_label),
         "transparency_explanation": transparency_explanation,
         # Deprecated field kept for compatibility
         "data_confidence_score": transparency_score,
@@ -137,9 +141,9 @@ def get_disclosure_context(investor: Investor) -> dict:
     
     if primary_disclosure:
         context.update({
-            "disclosure_type": primary_disclosure.source_type.value,
+            "disclosure_type": _enum_val(primary_disclosure.source_type),
             "disclosure_type_label": _get_disclosure_type_label(primary_disclosure.source_type),
-            "data_granularity": primary_disclosure.data_granularity.value,
+            "data_granularity": _enum_val(primary_disclosure.data_granularity),
             "available_fields": primary_disclosure.available_fields or [],
             "known_limitations": primary_disclosure.known_limitations or [],
         })
@@ -444,12 +448,14 @@ def build_evidence_for_summary(
 
 def build_evidence_for_rationale(
     investor: Investor,
-    company: Company,
+    company: Company | None,
     actions: list[InvestorAction],
     changes: list[HoldingsChange],
     strategy_notes: list[StrategyNote],
     price_data: list[MarketPrice],
     disclosure_context: dict,
+    resolved_ticker: str = "",
+    resolved_name: str = "",
 ) -> EvidenceBuilder:
     """
     Build evidence signals for company rationale.
@@ -476,36 +482,39 @@ def build_evidence_for_rationale(
     )
     
     # Add company profile signals
+    comp_name = company.name if company else resolved_name
+    comp_ticker = company.ticker if company else resolved_ticker
     builder.add_company_signal(
         signal_id="COMP_001",
-        description=f"Company name and ticker",
-        source="Company profile database",
-        value=f"{company.name} ({company.ticker})",
+        description="Company name and ticker",
+        source="Company profile database" if company else "Holdings change data",
+        value=f"{comp_name} ({comp_ticker})",
     )
-    
-    if company.sector:
-        builder.add_company_signal(
-            signal_id="COMP_002",
-            description="Sector",
-            source="Company profile database",
-            value=company.sector,
-        )
-    
-    if company.industry:
-        builder.add_company_signal(
-            signal_id="COMP_003",
-            description="Industry",
-            source="Company profile database",
-            value=company.industry,
-        )
-    
-    if company.description:
-        builder.add_company_signal(
-            signal_id="COMP_004",
-            description="Business description",
-            source="Company profile database",
-            value=company.description[:200],  # Truncate for token limits
-        )
+
+    if company:
+        if company.sector:
+            builder.add_company_signal(
+                signal_id="COMP_002",
+                description="Sector",
+                source="Company profile database",
+                value=company.sector,
+            )
+
+        if company.industry:
+            builder.add_company_signal(
+                signal_id="COMP_003",
+                description="Industry",
+                source="Company profile database",
+                value=company.industry,
+            )
+
+        if company.description:
+            builder.add_company_signal(
+                signal_id="COMP_004",
+                description="Business description",
+                source="Company profile database",
+                value=company.description[:200],
+            )
     
     # Add action signals (trades)
     for i, action in enumerate(actions[:20]):
@@ -691,11 +700,12 @@ async def generate_investor_summary(
 
 async def generate_company_rationale(
     investor: Investor,
-    company: Company,
+    company: Company | None,
     actions: list[InvestorAction],
     changes: list[HoldingsChange],
     strategy_notes: list[StrategyNote],
     price_data: list[MarketPrice],
+    ticker: str | None = None,
 ) -> AICompanyRationaleResponse:
     """
     Generate AI rationale for investor's activity on a company with evidence tracking.
@@ -721,9 +731,18 @@ async def generate_company_rationale(
     
     what_is_unknown = ", ".join(what_is_unknown_parts) + "."
     
+    # Resolve company name / ticker when Company record is missing
+    resolved_ticker = (company.ticker if company else None) or ticker or (
+        changes[0].ticker if changes else (actions[0].ticker if actions else "UNKNOWN")
+    )
+    resolved_name = (company.name if company else None) or (
+        changes[0].company_name if changes else (actions[0].company_name if actions else resolved_ticker)
+    )
+
     # Build evidence
     evidence_builder = build_evidence_for_rationale(
-        investor, company, actions, changes, strategy_notes, price_data, disclosure_context
+        investor, company, actions, changes, strategy_notes, price_data, disclosure_context,
+        resolved_ticker=resolved_ticker, resolved_name=resolved_name,
     )
     
     # Determine unavailable signals
@@ -760,8 +779,8 @@ async def generate_company_rationale(
         transparency_score=transparency_score,
         transparency_label=disclosure_context.get("transparency_label", "medium").upper(),
         confidence_guidance=confidence_guidance,
-        company_name=company.name,
-        ticker=company.ticker,
+        company_name=resolved_name,
+        ticker=resolved_ticker,
         available_signals=evidence_builder.get_signals_for_prompt(),
         what_is_unknown=what_is_unknown,
     )
@@ -774,7 +793,7 @@ async def generate_company_rationale(
         data = json.loads(response_text)
         
         response = AICompanyRationaleResponse(
-            company_overview=data.get("company_overview", company.description or ""),
+            company_overview=data.get("company_overview", (company.description if company else "") or ""),
             investor_activity_summary=data.get("investor_activity_summary", ""),
             possible_rationales=[
                 PossibleRationale(**r) for r in data.get("possible_rationales", [])
@@ -800,8 +819,8 @@ async def generate_company_rationale(
     except (json.JSONDecodeError, KeyError, ValueError) as e:
         logger.error(f"AI rationale parsing error: {e}")
         return AICompanyRationaleResponse(
-            company_overview=company.description or f"{company.name} ({company.ticker})",
-            investor_activity_summary=f"Activity detected for {investor.name} on {company.ticker}",
+            company_overview=(company.description if company else "") or f"{resolved_name} ({resolved_ticker})",
+            investor_activity_summary=f"Activity detected for {investor.name} on {resolved_ticker}",
             possible_rationales=[
                 PossibleRationale(
                     hypothesis="Unable to generate detailed analysis",
@@ -815,6 +834,18 @@ async def generate_company_rationale(
             what_is_unknown=what_is_unknown,
             disclaimer="Informational only, not investment advice.",
         )
+
+
+def _strip_markdown_json(text: str) -> str:
+    """Strip markdown code block wrapping from AI responses."""
+    text = text.strip()
+    if text.startswith("```json"):
+        text = text[7:]
+    elif text.startswith("```"):
+        text = text[3:]
+    if text.endswith("```"):
+        text = text[:-3]
+    return text.strip()
 
 
 async def call_ai(prompt: str) -> str:
@@ -831,10 +862,10 @@ async def call_ai(prompt: str) -> str:
             combined_prompt,
             generation_config=genai.GenerationConfig(
                 temperature=0.2,
-                max_output_tokens=2000,
+                max_output_tokens=8000,
             ),
         )
-        return response.text
+        return _strip_markdown_json(response.text)
 
     elif settings.ai_provider == "openai" and openai_client:
         response = await openai_client.chat.completions.create(
@@ -1036,7 +1067,7 @@ async def analyze_document_with_gemini(
             [prompt, image_part],
             generation_config=genai.GenerationConfig(
                 temperature=0.1,
-                max_output_tokens=2000,
+                max_output_tokens=8000,
             ),
         )
 
@@ -1126,7 +1157,7 @@ Respond ONLY with valid JSON."""
             [comparison_prompt, image1_part, image2_part],
             generation_config=genai.GenerationConfig(
                 temperature=0.1,
-                max_output_tokens=2000,
+                max_output_tokens=8000,
             ),
         )
 

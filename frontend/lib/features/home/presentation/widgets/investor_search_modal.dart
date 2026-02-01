@@ -38,7 +38,8 @@ class InvestorSearchModal extends ConsumerStatefulWidget {
   }
 
   @override
-  ConsumerState<InvestorSearchModal> createState() => _InvestorSearchModalState();
+  ConsumerState<InvestorSearchModal> createState() =>
+      _InvestorSearchModalState();
 }
 
 class _InvestorSearchModalState extends ConsumerState<InvestorSearchModal> {
@@ -62,7 +63,9 @@ class _InvestorSearchModalState extends ConsumerState<InvestorSearchModal> {
   }
 
   Future<void> _onInvestorSelected(InvestorCardModel investor) async {
-    final result = await ref.read(investorTrackingProvider.notifier).addInvestor(investor.id);
+    final result = await ref
+        .read(investorTrackingProvider.notifier)
+        .addInvestor(investor.id);
 
     if (!mounted) return;
 
@@ -199,7 +202,7 @@ class _InvestorSearchModalState extends ConsumerState<InvestorSearchModal> {
   }
 
   Widget _buildEmptyState() {
-    return Center(
+    return const Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -208,16 +211,16 @@ class _InvestorSearchModalState extends ConsumerState<InvestorSearchModal> {
             color: AppColors.textTertiary,
             size: 48,
           ),
-          const SizedBox(height: 16),
-          const Text(
+          SizedBox(height: 16),
+          Text(
             'Search for investors',
             style: TextStyle(
               color: AppColors.textSecondary,
               fontSize: 15,
             ),
           ),
-          const SizedBox(height: 8),
-          const Text(
+          SizedBox(height: 8),
+          Text(
             'Try "ARK", "Berkshire", or "Bridgewater"',
             style: TextStyle(
               color: AppColors.textTertiary,
@@ -234,7 +237,7 @@ class _InvestorSearchModalState extends ConsumerState<InvestorSearchModal> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
+          const Icon(
             Icons.search_off,
             color: AppColors.textTertiary,
             size: 48,
@@ -253,7 +256,7 @@ class _InvestorSearchModalState extends ConsumerState<InvestorSearchModal> {
   }
 
   Widget _buildError() {
-    return Center(
+    return const Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -262,8 +265,8 @@ class _InvestorSearchModalState extends ConsumerState<InvestorSearchModal> {
             color: AppColors.textTertiary,
             size: 48,
           ),
-          const SizedBox(height: 16),
-          const Text(
+          SizedBox(height: 16),
+          Text(
             'Something went wrong',
             style: TextStyle(
               color: AppColors.textSecondary,
@@ -318,10 +321,13 @@ class _InvestorSearchResultState extends State<_InvestorSearchResult> {
           duration: const Duration(milliseconds: 150),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: _isHovered ? AppColors.surfaceLight : AppColors.backgroundAlt,
+            color:
+                _isHovered ? AppColors.surfaceLight : AppColors.backgroundAlt,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: _isHovered ? AppColors.primary.withValues(alpha: 0.3) : Colors.transparent,
+              color: _isHovered
+                  ? AppColors.primary.withValues(alpha: 0.3)
+                  : Colors.transparent,
             ),
           ),
           child: Row(

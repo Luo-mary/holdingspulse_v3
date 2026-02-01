@@ -62,11 +62,11 @@ class _DesktopLayout extends StatelessWidget {
       child: Column(
         children: [
           // Top row: Featured investor on left
-          Row(
+          const Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const FeaturedInvestor(),
-              const Spacer(),
+              FeaturedInvestor(),
+              Spacer(),
             ],
           ),
           const SizedBox(height: 80),

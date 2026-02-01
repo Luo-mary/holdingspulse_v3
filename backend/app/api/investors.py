@@ -53,6 +53,34 @@ router = APIRouter()
 disclosure_service = DisclosureService()
 
 
+def _investor_filter(investor_id: str):
+    """Build SQLAlchemy filter for investor by UUID or slug."""
+    try:
+        uid = UUID(investor_id)
+        return Investor.id == uid
+    except (ValueError, AttributeError):
+        return Investor.slug == investor_id
+
+
+async def _resolve_investor_uuid(investor_id: str, db) -> UUID:
+    """Resolve investor_id (UUID or slug) to a UUID. Raises 404 if not found."""
+    try:
+        return UUID(investor_id)
+    except (ValueError, AttributeError):
+        pass
+    # Slug lookup
+    result = await db.execute(
+        select(Investor.id).where(Investor.slug == investor_id, Investor.is_active == True)
+    )
+    row = result.scalar_one_or_none()
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Investor not found",
+        )
+    return row
+
+
 # =============================================================================
 # INVESTOR LISTING AND SEARCH
 # =============================================================================
@@ -231,10 +259,11 @@ async def get_featured_investors(db: DB, limit: int = 10):
 # =============================================================================
 
 @router.get("/{investor_id}", response_model=InvestorDetailResponse)
-async def get_investor(investor_id: UUID, db: DB):
+async def get_investor(investor_id: str, db: DB):
     """
     Get detailed investor information.
-    
+    Accepts UUID or slug as investor_id.
+
     Returns:
     - Full investor profile
     - All disclosure sources with limitations
@@ -244,20 +273,20 @@ async def get_investor(investor_id: UUID, db: DB):
     result = await db.execute(
         select(Investor)
         .options(selectinload(Investor.disclosure_sources))
-        .where(Investor.id == investor_id, Investor.is_active == True)
+        .where(_investor_filter(investor_id), Investor.is_active == True)
     )
     investor = result.scalar_one_or_none()
-    
+
     if not investor:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Investor not found",
         )
-    
+
     # Get additional stats
     snapshot_result = await db.execute(
         select(HoldingsSnapshot)
-        .where(HoldingsSnapshot.investor_id == investor_id)
+        .where(HoldingsSnapshot.investor_id == investor.id)
         .order_by(HoldingsSnapshot.snapshot_date.desc())
         .limit(1)
     )
@@ -269,7 +298,7 @@ async def get_investor(investor_id: UUID, db: DB):
         select(func.count())
         .select_from(HoldingsChange)
         .where(
-            HoldingsChange.investor_id == investor_id,
+            HoldingsChange.investor_id == investor.id,
             HoldingsChange.to_date >= thirty_days_ago
         )
     )
@@ -432,41 +461,99 @@ async def get_investor_transparency(investor_id: UUID, db: DB):
 
 @router.get("/{investor_id}/holdings", response_model=HoldingsSnapshotResponse)
 async def get_investor_holdings(
-    investor_id: UUID,
+    investor_id: str,
     db: DB,
     snapshot_date: date | None = None,
 ):
-    """Get investor's current or historical holdings."""
+    """Get investor's current or historical holdings.
+
+    For 13F filings, multiple entries for the same company (same CUSIP)
+    are aggregated into a single record.  Weight percentages are computed
+    from market values when not already present.  Records are returned
+    sorted by market value descending.
+    """
+    investor_uuid = await _resolve_investor_uuid(investor_id, db)
     query = (
         select(HoldingsSnapshot)
         .options(selectinload(HoldingsSnapshot.records))
-        .where(HoldingsSnapshot.investor_id == investor_id)
+        .where(HoldingsSnapshot.investor_id == investor_uuid)
     )
-    
+
     if snapshot_date:
         query = query.where(HoldingsSnapshot.snapshot_date == snapshot_date)
     else:
         query = query.order_by(HoldingsSnapshot.snapshot_date.desc())
-    
+
     query = query.limit(1)
     result = await db.execute(query)
     snapshot = result.scalar_one_or_none()
-    
+
     if not snapshot:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Holdings snapshot not found",
         )
-    
-    return snapshot
+
+    # --- Aggregate duplicate CUSIPs and compute weights ---
+    records = snapshot.records or []
+
+    # Group by CUSIP (or company_name if CUSIP missing)
+    from collections import defaultdict
+    from decimal import Decimal as D
+
+    grouped: dict[str, dict] = {}
+    for r in records:
+        key = r.cusip or r.company_name or r.ticker or str(r.id)
+        if key in grouped:
+            g = grouped[key]
+            g["shares"] = (g["shares"] or D(0)) + (r.shares or D(0))
+            g["market_value"] = (g["market_value"] or D(0)) + (r.market_value or D(0))
+        else:
+            grouped[key] = {
+                "id": str(r.id),
+                "ticker": r.ticker or "",
+                "company_name": r.company_name or "",
+                "cusip": r.cusip or "",
+                "shares": r.shares,
+                "market_value": r.market_value,
+                "weight_percent": r.weight_percent,
+                "share_price": r.share_price,
+            }
+
+    # Compute weight_percent from market_value if missing
+    total_mv = sum(
+        g["market_value"] for g in grouped.values() if g["market_value"]
+    ) or D(1)
+    for g in grouped.values():
+        if g["weight_percent"] is None and g["market_value"]:
+            g["weight_percent"] = round(g["market_value"] / total_mv * 100, 2)
+
+    # Sort by market_value descending
+    agg_records = sorted(
+        grouped.values(),
+        key=lambda x: float(x["market_value"] or 0),
+        reverse=True,
+    )
+
+    return {
+        "id": str(snapshot.id),
+        "investor_id": str(snapshot.investor_id),
+        "snapshot_date": str(snapshot.snapshot_date),
+        "filing_date": str(snapshot.filing_date) if snapshot.filing_date else None,
+        "period_end_date": str(snapshot.period_end_date) if snapshot.period_end_date else None,
+        "total_positions": len(agg_records),
+        "total_value": str(snapshot.total_value) if snapshot.total_value else None,
+        "records": agg_records,
+    }
 
 
 @router.get("/{investor_id}/holdings/dates")
-async def get_holdings_dates(investor_id: UUID, db: DB):
+async def get_holdings_dates(investor_id: str, db: DB):
     """Get available holdings snapshot dates."""
+    investor_uuid = await _resolve_investor_uuid(investor_id, db)
     result = await db.execute(
         select(HoldingsSnapshot.snapshot_date, HoldingsSnapshot.filing_date)
-        .where(HoldingsSnapshot.investor_id == investor_id)
+        .where(HoldingsSnapshot.investor_id == investor_uuid)
         .order_by(HoldingsSnapshot.snapshot_date.desc())
         .limit(100)
     )
@@ -483,9 +570,413 @@ async def get_holdings_dates(investor_id: UUID, db: DB):
     }
 
 
+@router.get("/{investor_id}/portfolio-overview")
+async def get_portfolio_overview(
+    investor_id: str,
+    db: DB,
+    days: int = 30,
+):
+    """
+    Portfolio overview: sector/industry breakdown from latest holdings
+    snapshot plus a summary of recent changes.
+
+    Returns data suitable for rendering a horizontal bar chart of sector
+    weights and a brief textual summary of recent activity.
+    """
+    investor_uuid = await _resolve_investor_uuid(investor_id, db)
+
+    # --- Latest snapshot with records ---
+    snap_result = await db.execute(
+        select(HoldingsSnapshot)
+        .options(selectinload(HoldingsSnapshot.records))
+        .where(HoldingsSnapshot.investor_id == investor_uuid)
+        .order_by(HoldingsSnapshot.snapshot_date.desc())
+        .limit(1)
+    )
+    snapshot = snap_result.scalar_one_or_none()
+
+    sector_breakdown: list[dict] = []
+    snapshot_date = None
+    total_positions = 0
+
+    if snapshot and snapshot.records:
+        snapshot_date = str(snapshot.snapshot_date)
+        total_positions = snapshot.total_positions or len(snapshot.records)
+
+        # Try company table first, fall back to ticker-based classification
+        from app.models.company import Company
+        ticker_set = {r.ticker for r in snapshot.records if r.ticker}
+        company_result = await db.execute(
+            select(Company.ticker, Company.sector, Company.industry)
+            .where(Company.ticker.in_(ticker_set))
+        )
+        sector_map: dict[str, str] = {}
+        for row in company_result.all():
+            if row.sector:
+                sector_map[row.ticker] = row.sector
+
+        # For tickers not in company table, use a built-in mapping
+        sector_breakdown = _compute_sector_breakdown(snapshot.records, sector_map)
+
+    # --- Recent changes ---
+    cutoff = date.today() - timedelta(days=days)
+    changes_result = await db.execute(
+        select(HoldingsChange)
+        .where(
+            HoldingsChange.investor_id == investor_uuid,
+            HoldingsChange.to_date >= cutoff,
+        )
+        .order_by(HoldingsChange.to_date.desc())
+        .limit(50)
+    )
+    changes = changes_result.scalars().all()
+
+    changes_summary = _summarize_changes(changes)
+
+    return {
+        "snapshot_date": snapshot_date,
+        "total_positions": total_positions,
+        "sector_breakdown": sector_breakdown,
+        "recent_changes": changes_summary,
+    }
+
+
+# Well-known ticker -> sector mapping for common holdings
+_TICKER_SECTOR: dict[str, str] = {
+    # Technology
+    "AAPL": "Technology", "MSFT": "Technology", "GOOG": "Technology",
+    "GOOGL": "Technology", "META": "Technology", "AMZN": "Technology",
+    "NVDA": "Technology", "TSM": "Technology", "AVGO": "Technology",
+    "AMD": "Technology", "PLTR": "Technology", "SHOP": "Technology",
+    "COIN": "Technology", "HOOD": "Technology", "TTD": "Technology",
+    "RBLX": "Technology", "SOFI": "Technology", "CRWV": "Technology",
+    "ROKU": "Technology", "PD": "Technology", "PATH": "Technology",
+    # Crypto / Blockchain
+    "COIN": "Crypto & Blockchain", "CRCL": "Crypto & Blockchain",
+    "BLSH": "Crypto & Blockchain", "BMNR": "Crypto & Blockchain",
+    # Healthcare / Biotech
+    "CRSP": "Healthcare", "BEAM": "Healthcare", "NTLA": "Healthcare",
+    "ILMN": "Healthcare", "TEM": "Healthcare", "TWST": "Healthcare",
+    "TXG": "Healthcare", "RXRX": "Healthcare", "NTRA": "Healthcare",
+    "VCYT": "Healthcare", "PACB": "Healthcare", "WGS": "Healthcare",
+    "GH": "Healthcare", "PSNL": "Healthcare", "CDNA": "Healthcare",
+    "ADPT": "Healthcare", "ABSI": "Healthcare", "IONS": "Healthcare",
+    "SDGR": "Healthcare", "NRIX": "Healthcare", "BFLY": "Healthcare",
+    "PRME": "Healthcare", "CMPS": "Healthcare", "INCY": "Healthcare",
+    "AMGN": "Healthcare", "VRTX": "Healthcare", "VEEV": "Healthcare",
+    "QSI": "Healthcare", "MASS": "Healthcare", "CAI": "Healthcare",
+    "LAB": "Healthcare", "CERS": "Healthcare",
+    "ARCT UQ": "Healthcare", "ATAI UQ": "Healthcare",
+    "UNH": "Healthcare", "JNJ": "Healthcare", "LLY": "Healthcare",
+    "PFE": "Healthcare", "MRK": "Healthcare", "ABBV": "Healthcare",
+    # Automotive / EV
+    "TSLA": "Automotive & EV",
+    # Aerospace & Defense
+    "ACHR": "Aerospace & Defense", "KTOS": "Aerospace & Defense",
+    "BWXT": "Aerospace & Defense", "RKLB": "Aerospace & Defense",
+    # Industrial
+    "TER": "Industrials", "DE": "Industrials",
+    # Consumer
+    "ABNB": "Consumer", "DKNG UW": "Consumer", "DKNG": "Consumer",
+    "KO": "Consumer", "PG": "Consumer", "WMT": "Consumer",
+    "COST": "Consumer",
+    # Financials
+    "V": "Financials", "MA": "Financials", "AXP": "Financials",
+    "BAC": "Financials", "JPM": "Financials", "GS": "Financials",
+    "WFC": "Financials", "C": "Financials", "BLK": "Financials",
+    "MCO": "Financials", "ALLY FINL INC": "Financials",
+    # Chinese Tech
+    "BIDU": "Technology", "BABA": "Technology",
+    # Telecom / Media
+    "XYZ": "Technology",  # Block Inc (formerly SQ)
+    # Energy
+    "OXY": "Energy", "CVX": "Energy",
+}
+
+# CUSIP-based company name -> sector for 13F data
+_COMPANY_SECTOR: dict[str, str] = {
+    "APPLE INC": "Technology",
+    "AMAZON COM INC": "Technology",
+    "ALPHABET INC": "Technology",
+    "BANK AMER CORP": "Financials",
+    "AMERICAN EXPRESS CO": "Financials",
+    "COCA COLA CO": "Consumer",
+    "CHEVRON CORP NEW": "Energy",
+    "KRAFT HEINZ CO": "Consumer",
+    "OCCIDENTAL PETE CORP": "Energy",
+    "MOODYS CORP": "Financials",
+    "CAPITAL ONE FINL CORP": "Financials",
+    "VISA INC": "Financials",
+    "MASTERCARD INC": "Financials",
+    "DAVITA INC": "Healthcare",
+    "UNITEDHEALTH GROUP INC": "Healthcare",
+    "VERISIGN INC": "Technology",
+    "CHARTER COMMUNICATIONS INC N": "Telecom",
+    "DOMINOS PIZZA INC": "Consumer",
+    "KROGER CO": "Consumer",
+    "NVR INC": "Real Estate",
+    "NUCOR CORP": "Industrials",
+    "SIRIUS XM HOLDINGS INC": "Telecom",
+    "CONSTELLATION BRANDS INC": "Consumer",
+    "POOL CORP": "Consumer",
+    "CHUBB LIMITED": "Financials",
+    "LENNAR CORP": "Real Estate",
+    "AON PLC": "Financials",
+    "ALLEGION PLC": "Industrials",
+    "HEICO CORP NEW": "Industrials",
+    "JEFFERIES FINL GROUP INC": "Financials",
+    "DEERE & CO": "Industrials",
+    "LOUISIANA PAC CORP": "Industrials",
+    "LAMAR ADVERTISING CO NEW": "Real Estate",
+    "ATLANTA BRAVES HLDGS INC": "Consumer",
+    "DIAGEO P L C": "Consumer",
+    "LIBERTY MEDIA CORP DEL": "Telecom",
+    "LIBERTY LATIN AMERICA LTD": "Telecom",
+    "HILTON WORLDWIDE HLDGS INC": "Consumer",
+    "CHIPOTLE MEXICAN GRILL INC": "Consumer",
+    "RESTAURANT BRANDS INTL INC": "Consumer",
+    "HOWARD HUGHES HOLDINGS INC": "Real Estate",
+    "BROOKFIELD CORP": "Financials",
+    "HERTZ GLOBAL HLDGS INC": "Industrials",
+    "SEAPORT ENTMT GROUP INC": "Consumer",
+    "UBER TECHNOLOGIES INC": "Technology",
+    # Bridgewater/RenTech common names
+    "MICROSOFT CORP": "Technology",
+    "NVIDIA CORP": "Technology",
+    "TESLA INC": "Automotive & EV",
+    "BROADCOM INC": "Technology",
+    "META PLATFORMS INC": "Technology",
+    "APPLE INC": "Technology",
+    "EXXON MOBIL CORP": "Energy",
+    "PROCTER AND GAMBLE CO": "Consumer",
+    "JOHNSON AND JOHNSON": "Healthcare",
+    "JPMORGAN CHASE & CO": "Financials",
+    "BERKSHIRE HATHAWAY": "Financials",
+    "ELI LILLY & CO": "Healthcare",
+    "WALMART INC": "Consumer",
+    "HOME DEPOT INC": "Consumer",
+    "COSTCO WHOLESALE CORP": "Consumer",
+    "ABBVIE INC": "Healthcare",
+    "SALESFORCE INC": "Technology",
+    "CISCO SYS INC": "Technology",
+    "PFIZER INC": "Healthcare",
+    "THERMO FISHER SCIENTIFIC INC": "Healthcare",
+    "NEXTERA ENERGY INC": "Energy",
+    "CATERPILLAR INC": "Industrials",
+    "UNION PAC CORP": "Industrials",
+    "BOEING CO": "Industrials",
+    "INTEL CORP": "Technology",
+    "INTL BUSINESS MACHINES CORP": "Technology",
+    "ORACLE CORP": "Technology",
+    "ADOBE INC": "Technology",
+    "NETFLIX INC": "Technology",
+    "PAYPAL HLDGS INC": "Technology",
+    "STARBUCKS CORP": "Consumer",
+    "MCDONALDS CORP": "Consumer",
+    "WALT DISNEY CO": "Consumer",
+    "PEPSICO INC": "Consumer",
+    "PHILIP MORRIS INTL INC": "Consumer",
+    "MONDELEZ INTL INC": "Consumer",
+    "COLGATE-PALMOLIVE CO": "Consumer",
+    "GENERAL ELECTRIC CO": "Industrials",
+    "HONEYWELL INTL INC": "Industrials",
+    "RAYTHEON CO": "Aerospace & Defense",
+    "RTX CORP": "Aerospace & Defense",
+    "LOCKHEED MARTIN CORP": "Aerospace & Defense",
+    "GENERAL DYNAMICS CORP": "Aerospace & Defense",
+    "NORTHROP GRUMMAN CORP": "Aerospace & Defense",
+    "GOLDMAN SACHS GROUP INC": "Financials",
+    "MORGAN STANLEY": "Financials",
+    "WELLS FARGO & CO NEW": "Financials",
+    "CITIGROUP INC": "Financials",
+    "BLACKROCK INC": "Financials",
+    "S&P GLOBAL INC": "Financials",
+    "CHARLES SCHWAB CORP": "Financials",
+    "PROGRESSIVE CORP": "Financials",
+    "MARSH & MCLENNAN COS INC": "Financials",
+    "TRAVELERS COS INC": "Financials",
+    "DUKE ENERGY CORP NEW": "Energy",
+    "SOUTHERN CO": "Energy",
+    "SEMPRA": "Energy",
+    "CONOCOPHILLIPS": "Energy",
+    "SCHLUMBERGER LTD": "Energy",
+    "LINDE PLC": "Industrials",
+    "ACCENTURE PLC IRELAND": "Technology",
+    "AUTOMATIC DATA PROCESSING": "Technology",
+    "APPLIED MATLS INC": "Technology",
+    "QUALCOMM INC": "Technology",
+    "TEXAS INSTRUMENTS INC": "Technology",
+    "ADVANCED MICRO DEVICES INC": "Technology",
+    "MICRON TECHNOLOGY INC": "Technology",
+}
+
+
+_KEYWORD_SECTOR: list[tuple[list[str], str]] = [
+    # Financials
+    (["BANCORP", "BANCSHARES", "BANCSHS", "BANK ", " BANK", "FINL ", "FINANCIAL",
+     "CAPITAL GRP", "CAPITAL ONE", "GOLDMAN", "MORGAN STANLEY", "SCHWAB",
+     "INSURANCE", "ASSURANCE", "FIDELITY", "ASSET MGMT", "INVT CORP",
+     "CREDIT", "LENDING", "EXCHANGE", "BROKERAGE"], "Financials"),
+    # Healthcare / Biotech / Pharma
+    (["PHARMA", "THERAPEUT", "BIOSCIEN", "BIOTECH", "MEDICAL", "HEALTH",
+     "GENOMIC", "ONCOL", "SURGICAL", "DIAGNOSTICS", "BIOLOG", "LABS INC",
+     "HOSPITAL", "VACCINE", "MEDTRONIC", "ABBOTT", "STRYKER", "BAXTER",
+     "DANAHER", "BECTON", "EDWARDS LIFE", "INTUITIVE SURG", "MOLINA",
+     "CENTENE", "HUMANA", "CIGNA", "AETNA", "REGENERON", "GILEAD",
+     "AMGEN", "VERTEX", "ILLUMINA"], "Healthcare"),
+    # Technology
+    (["SOFTWARE", "SEMICOND", "MICROSYS", "TECHNOLOG", "DIGITAL",
+     "CYBER", "CLOUD", "DATA ", "SYSTEMS INC", "COMPUTING",
+     "INTERNET", " TECH", "MICROCHIP", "MICRON", "SYNOPSYS",
+     "CADENCE", "PALANTIR", "SERVICENOW", "WORKDAY", "SNOWFLAKE",
+     "CROWDSTRIKE", "FORTINET", "PALO ALTO", "VERISIGN", "AUTODESK",
+     "ATLASSIAN", "TWILIO", "SPLUNK", "ELASTIC", "MONGODB",
+     "INFORMATICA", "CERIDIAN", "PAYCOM", "HUBSPOT"], "Technology"),
+    # Energy
+    (["ENERGY", "PETROL", "CRUDE", "OIL ", "GAS CO", "PIPELINE",
+     "DRILLING", "MINING", "MINERAL", "RESOURCES INC", "SOLAR",
+     "NATURAL GAS", "EXXON", "CHEVRON", "CONOCOPH", "SCHLUM",
+     "HALLIBURTON", "PIONEER NATL", "WILLIAMS COS", "KINDER MORGAN",
+     "VALERO", "MARATHON OIL", "MARATHON PETE", "PHILLIPS 66",
+     "DEVON ENERGY", "COTERRA", "DIAMONDBACK", "HESS CORP"], "Energy"),
+    # Industrials
+    (["INDUSTRIAL", "MANUFACT", "AEROSPACE", "DEFENSE", "AVIATION",
+     "TRANSPORT", "LOGISTICS", "TRUCKING", "RAILROAD", "RAILWAY",
+     "FREIGHT", "MACHINERY", "EQUIPMENT", "DEERE", "CATERPILLAR",
+     "HONEYWELL", "EMERSON ELEC", "ILLINOIS TOOL", "PARKER HANNIFIN",
+     "GENERAL ELEC", "NORTHROP", "RAYTHEON", "LOCKHEED", "BOEING",
+     "GENERAL DYNAMICS", "L3HARRIS", "LEIDOS", "JACOBS SOLUTIONS",
+     "WASTE MGMT", "REPUBLIC SVCS", "FASTENAL", "CINTAS"], "Industrials"),
+    # Consumer
+    (["RESTAURANT", "RETAIL", "FOOD", "BEVERAGE", "GROCERY",
+     "APPAREL", "CLOTHING", "FASHION", "HOTEL", "RESORT", "LEISURE",
+     "ENTERTAINMENT", "GAMING", "CASINO", "DISNEY", "COMCAST",
+     "STARBUCKS", "MCDONALD", "COCA COLA", "PEPSI", "PROCTER",
+     "COLGATE", "COSTCO", "WALMART", "TARGET CORP", "HOME DEPOT",
+     "LOWES COS", "NIKE", "ESTEE LAUDER", "CHURCH & DWIGHT",
+     "KIMBERLY-CLARK", "CLOROX", "HERSHEY", "GENERAL MILLS",
+     "KELLOGG", "CAMPBELL SOUP", "JM SMUCKER", "MONDELEZ",
+     "KRAFT HEINZ", "TYSON FOODS", "HORMEL", "CONAGRA"], "Consumer"),
+    # Real Estate
+    (["REALTY", "REAL ESTATE", "REIT", "PROPERTY", "PROLOGIS",
+     "SIMON PROPERTY", "PUBLIC STORAGE", "EQUINIX", "CROWN CASTLE",
+     "DIGITAL REALTY", "WEYERHAEUSER", "VENTAS", "WELLTOWER",
+     "ESSEX PROPERTY", "AVALONBAY"], "Real Estate"),
+    # Telecom
+    (["TELECOM", "COMMUNICAT", "WIRELESS", "BROADBAND", "CABLE",
+     "SATELLITE", "AT&T", "VERIZON", "T-MOBILE", "CHARTER COMM",
+     "LIBERTY MEDIA", "LIBERTY LATIN"], "Telecom"),
+    # Automotive
+    (["AUTOMOTIVE", "AUTO ", "MOTOR", "TESLA", "GENERAL MOTORS",
+     "FORD MOTOR", "RIVIAN", "LUCID GRP"], "Automotive & EV"),
+]
+
+
+def _classify_holding(record: HoldingRecord, sector_map: dict[str, str]) -> str:
+    """Classify a holding record into a sector."""
+    ticker = (record.ticker or "").strip()
+    name = (record.company_name or "").strip().upper()
+
+    # Check DB-provided sector first
+    if ticker in sector_map:
+        return sector_map[ticker]
+    # Check ticker mapping
+    if ticker in _TICKER_SECTOR:
+        return _TICKER_SECTOR[ticker]
+    # Check company name mapping (for 13F data where ticker = "COM")
+    for key, sector in _COMPANY_SECTOR.items():
+        if key.upper() in name or name in key.upper():
+            return sector
+    # Keyword-based classification for broad coverage of 13F filings
+    for keywords, sector in _KEYWORD_SECTOR:
+        for kw in keywords:
+            if kw in name:
+                return sector
+    return "Other"
+
+
+def _compute_sector_breakdown(
+    records: list[HoldingRecord], sector_map: dict[str, str]
+) -> list[dict]:
+    """Compute sector breakdown from holdings records."""
+    sector_weights: dict[str, float] = {}
+    sector_counts: dict[str, int] = {}
+    sector_value: dict[str, float] = {}
+
+    for r in records:
+        sector = _classify_holding(r, sector_map)
+        wt = float(r.weight_percent) if r.weight_percent else 0
+        mv = float(r.market_value) if r.market_value else 0
+        sector_weights[sector] = sector_weights.get(sector, 0) + wt
+        sector_value[sector] = sector_value.get(sector, 0) + mv
+        sector_counts[sector] = sector_counts.get(sector, 0) + 1
+
+    # If no weight data (13F), compute from market values
+    total_value = sum(sector_value.values())
+    use_value = all(v == 0 for v in sector_weights.values()) and total_value > 0
+
+    results = []
+    for sector in sorted(sector_weights.keys(),
+                         key=lambda s: sector_weights.get(s, 0) if not use_value
+                         else sector_value.get(s, 0),
+                         reverse=True):
+        pct = (sector_value[sector] / total_value * 100) if use_value else sector_weights[sector]
+        results.append({
+            "sector": sector,
+            "weight_pct": round(pct, 2),
+            "count": sector_counts[sector],
+        })
+
+    return results
+
+
+def _summarize_changes(changes: list[HoldingsChange]) -> dict:
+    """Summarize recent holdings changes into a compact overview."""
+    if not changes:
+        return {
+            "total": 0,
+            "buys": [],
+            "sells": [],
+            "summary_text": "No disclosed changes in the selected period.",
+        }
+
+    buys = []
+    sells = []
+    for c in changes:
+        ct = c.change_type.value if hasattr(c.change_type, "value") else str(c.change_type)
+        entry = {
+            "ticker": c.ticker,
+            "company_name": c.company_name,
+            "change_type": ct,
+            "shares_delta": str(c.shares_delta) if c.shares_delta else "0",
+            "weight_delta": str(c.weight_delta) if c.weight_delta else "0",
+        }
+        if ct in ("new", "added"):
+            buys.append(entry)
+        elif ct in ("reduced", "sold_out"):
+            sells.append(entry)
+
+    parts = []
+    if buys:
+        tickers = ", ".join(b["ticker"] for b in buys[:5])
+        parts.append(f"{len(buys)} buy{'s' if len(buys) != 1 else ''} ({tickers})")
+    if sells:
+        tickers = ", ".join(s["ticker"] for s in sells[:5])
+        parts.append(f"{len(sells)} sell{'s' if len(sells) != 1 else ''} ({tickers})")
+
+    summary_text = " and ".join(parts) + f" in the last 30 days." if parts else "No changes."
+
+    return {
+        "total": len(changes),
+        "buys": buys,
+        "sells": sells,
+        "summary_text": summary_text,
+    }
+
+
 @router.get("/{investor_id}/changes", response_model=HoldingsChangesListResponse)
 async def get_investor_changes(
-    investor_id: UUID,
+    investor_id: str,
     db: DB,
     from_date: date | None = None,
     to_date: date | None = None,
@@ -498,7 +989,8 @@ async def get_investor_changes(
     limit: int = 50,
 ):
     """Get investor's holdings changes with filtering."""
-    query = select(HoldingsChange).where(HoldingsChange.investor_id == investor_id)
+    investor_uuid = await _resolve_investor_uuid(investor_id, db)
+    query = select(HoldingsChange).where(HoldingsChange.investor_id == investor_uuid)
     
     if from_date:
         query = query.where(HoldingsChange.to_date >= from_date)
@@ -534,7 +1026,7 @@ async def get_investor_changes(
 
 @router.get("/{investor_id}/trades", response_model=InvestorActionsListResponse)
 async def get_investor_trades(
-    investor_id: UUID,
+    investor_id: str,
     db: DB,
     from_date: date | None = None,
     to_date: date | None = None,
@@ -550,9 +1042,10 @@ async def get_investor_trades(
     Note: This endpoint is most useful for investors with daily disclosure.
     For quarterly 13F filers, use /changes instead.
     """
+    investor_uuid = await _resolve_investor_uuid(investor_id, db)
     # Check if investor supports trade history
     investor_result = await db.execute(
-        select(Investor).where(Investor.id == investor_id)
+        select(Investor).where(Investor.id == investor_uuid)
     )
     investor = investor_result.scalar_one_or_none()
     
@@ -566,7 +1059,7 @@ async def get_investor_trades(
             note="Trade-level detail not available for this investor's disclosure type.",
         )
     
-    query = select(InvestorAction).where(InvestorAction.investor_id == investor_id)
+    query = select(InvestorAction).where(InvestorAction.investor_id == investor_uuid)
     
     if from_date:
         query = query.where(InvestorAction.trade_date >= from_date)

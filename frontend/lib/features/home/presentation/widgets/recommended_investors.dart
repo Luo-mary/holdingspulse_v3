@@ -7,7 +7,8 @@ import '../../../../core/widgets/transparency_badge.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../models/investor_card_model.dart';
 import '../../providers/home_provider.dart';
-import 'featured_investor.dart' show getLocalizedInvestorType, getLocalizedDisclosureType;
+import 'featured_investor.dart'
+    show getLocalizedInvestorType, getLocalizedDisclosureType;
 
 /// Recommended investors section showing 3 investor cards.
 ///
@@ -27,7 +28,8 @@ class RecommendedInvestors extends ConsumerWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              AppLocalizations.of(context)?.recommendedInvestors ?? 'Recommended Investors',
+              AppLocalizations.of(context)?.recommendedInvestors ??
+                  'Recommended Investors',
               style: const TextStyle(
                 color: AppColors.textPrimary,
                 fontSize: 16,
@@ -36,7 +38,8 @@ class RecommendedInvestors extends ConsumerWidget {
               ),
             ),
             _ShuffleButton(
-              onTap: () => ref.read(recommendedInvestorsProvider.notifier).shuffle(),
+              onTap: () =>
+                  ref.read(recommendedInvestorsProvider.notifier).shuffle(),
               isLoading: recommendedAsync.isLoading,
             ),
           ],
@@ -117,7 +120,7 @@ class _ShuffleButtonState extends State<_ShuffleButton>
             children: [
               RotationTransition(
                 turns: _controller,
-                child: Icon(
+                child: const Icon(
                   Icons.refresh,
                   color: AppColors.primary,
                   size: 14,
@@ -205,7 +208,9 @@ class _InvestorCardState extends State<_InvestorCard> {
             color: _isHovered ? AppColors.surfaceLight : AppColors.surface,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: _isHovered ? AppColors.primary.withValues(alpha: 0.3) : AppColors.border,
+              color: _isHovered
+                  ? AppColors.primary.withValues(alpha: 0.3)
+                  : AppColors.border,
               width: 1,
             ),
           ),
@@ -226,7 +231,8 @@ class _InvestorCardState extends State<_InvestorCard> {
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
-                      getLocalizedDisclosureType(context, widget.investor.disclosureType),
+                      getLocalizedDisclosureType(
+                          context, widget.investor.disclosureType),
                       style: const TextStyle(
                         color: AppColors.textSecondary,
                         fontSize: 10,

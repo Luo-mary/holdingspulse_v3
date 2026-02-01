@@ -45,7 +45,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
     return Scaffold(
       body: Container(
-        decoration: BoxDecoration(
+        decoration: const BoxDecoration(
           gradient: AppColors.heroGradient,
         ),
         child: Center(
@@ -192,7 +192,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           SizedBox(
                             height: 52,
                             child: ElevatedButton(
-                              onPressed: authState.isLoading ? null : _handleLogin,
+                              onPressed:
+                                  authState.isLoading ? null : _handleLogin,
                               child: authState.isLoading
                                   ? const SizedBox(
                                       width: 24,
@@ -215,7 +216,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
+                      const Text(
                         "Don't have an account? ",
                         style: TextStyle(color: AppColors.textSecondary),
                       ),
