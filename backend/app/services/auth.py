@@ -63,7 +63,7 @@ def create_email_verification_token(user_id: str) -> str:
     """Create an email verification token."""
     expire = datetime.utcnow() + timedelta(hours=24)
     to_encode = {
-        "sub": user_id,
+        "sub": str(user_id),
         "exp": expire,
         "type": "email_verify",
     }
