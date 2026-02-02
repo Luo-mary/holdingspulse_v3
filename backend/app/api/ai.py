@@ -10,6 +10,8 @@ GEMINI 3 HACKATHON:
 - Multimodal analysis endpoints for chart/document analysis
 - Enhanced reasoning for deep financial pattern detection
 """
+import json
+import logging
 from datetime import date, timedelta
 from uuid import UUID
 from typing import Optional
@@ -39,9 +41,11 @@ from app.services.ai import (
 from app.services.reasoning_demo import (
     generate_gemini_rationale,
     to_company_rationale_response,
+    run_reasoning_demo,
 )
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 @router.get("/investor-summary/{investor_id}", response_model=AISummaryResponse)
@@ -613,6 +617,122 @@ async def get_deep_analysis_with_reasoning(
     }
 
 
+@router.post("/reasoning-demo")
+async def reasoning_demo_endpoint(
+    request: AICompanyRationaleRequest,
+    user: OptionalUser,
+    db: DB,
+):
+    """
+    Synchronous reasoning demo endpoint for 6-pillar analysis.
+
+    HACKATHON FEATURE: Demonstrates Gemini 3's 6-pillar institutional
+    investment reasoning in a blocking/demo mode.
+
+    This endpoint provides the same analysis as /company-rationale but
+    with synchronous (blocking) execution, suitable for demos and testing.
+
+    COMPLIANCE:
+    - Returns hypothetical analysis only
+    - All interpretations are framed as possible explanations
+    - No investment advice or predictions
+    - Includes mandatory disclaimers and limitations
+
+    Args:
+        request: Contains investor_id and ticker
+
+    Returns:
+        AICompanyRationaleResponse-compatible response
+    """
+    # Build minimal activity summary without database (for demo purposes)
+    # In a real scenario, you might want to look up holdings data
+    resolved_ticker = request.ticker.upper()
+    
+    # For demo, we can optionally look up the investor if DB is provided
+    investor_name = "Investor"
+    company_name = resolved_ticker
+    activity_summary = f"Position activity in {resolved_ticker}"
+    change_type = "changed"
+
+    # Try to get real data from database
+    try:
+        investor_uuid = await _resolve_investor_uuid(str(request.investor_id), db)
+        
+        investor_result = await db.execute(
+            select(Investor)
+            .options(selectinload(Investor.disclosure_sources))
+            .where(Investor.id == investor_uuid, Investor.is_active == True)
+        )
+        investor = investor_result.scalar_one_or_none()
+        
+        if investor:
+            investor_name = investor.name
+            
+            # Get company info
+            company_result = await db.execute(
+                select(Company).where(Company.ticker == resolved_ticker)
+            )
+            company = company_result.scalar_one_or_none()
+            if company:
+                company_name = company.name
+            
+            # Get investor's actions/changes for this ticker
+            changes_result = await db.execute(
+                select(HoldingsChange)
+                .where(
+                    HoldingsChange.investor_id == investor_uuid,
+                    HoldingsChange.ticker == resolved_ticker,
+                )
+                .order_by(HoldingsChange.to_date.desc())
+                .limit(5)
+            )
+            changes = changes_result.scalars().all()
+            
+            if changes:
+                change_type = changes[0].change_type.value if changes[0].change_type else "changed"
+                activity_lines = []
+                for c in changes:
+                    ct = c.change_type.value if c.change_type else "CHANGED"
+                    delta = f"{c.shares_delta:+,.0f} shares" if c.shares_delta else ""
+                    activity_lines.append(f"{ct}: {c.from_date} to {c.to_date} {delta}")
+                activity_summary = "\n".join(activity_lines)
+    except Exception as e:
+        # Silently fall back to demo mode if database lookup fails
+        logger.warning(f"Database lookup failed in reasoning-demo: {e}")
+
+    # Call synchronous reasoning function
+    try:
+        result = run_reasoning_demo(
+            investor_name=investor_name,
+            ticker=resolved_ticker,
+            company_name=company_name,
+            change_type=change_type,
+            activity_summary=activity_summary,
+        )
+        return result
+    except RuntimeError as e:
+        # If GEMINI_API_KEY is not set
+        if "GEMINI_API_KEY" in str(e):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Gemini API key not configured. Please set GEMINI_API_KEY environment variable.",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Reasoning engine failed: {str(e)}",
+        )
+    except json.JSONDecodeError as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to parse Gemini response: {str(e)}",
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Unexpected error in reasoning demo: {str(e)}",
+        )
+
+
 @router.get("/gemini-capabilities")
 async def get_gemini_capabilities():
     """
@@ -631,6 +751,11 @@ async def get_gemini_capabilities():
                     "name": "Text Generation with Structured Output",
                     "endpoint": "/api/ai/investor-summary/{id}",
                     "description": "Generate compliance-aware summaries of investor holdings changes",
+                },
+                {
+                    "name": "6-Pillar Reasoning Analysis",
+                    "endpoint": "/api/ai/reasoning-demo",
+                    "description": "Synchronous reasoning demo with institutional investment strategy analysis",
                 },
                 {
                     "name": "Multimodal Chart Analysis",

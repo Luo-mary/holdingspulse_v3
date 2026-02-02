@@ -242,8 +242,14 @@ curl -X POST "http://localhost:8000/api/auth/register" \
 
 ### Seed Sample Data
 
-After starting Docker services, seed the database with example investors:
+After starting Docker services, seed the database with example investors and sample holdings:
 
+```bash
+# Run seed script in Docker container (includes investors + sample holdings)
+docker compose exec -T api python scripts/seed_data.py
+```
+
+Or locally (requires local Python environment):
 ```bash
 # Make sure you have Python dependencies installed locally
 pip install -r requirements.txt
@@ -252,11 +258,127 @@ pip install -r requirements.txt
 python scripts/seed_data.py
 ```
 
-This creates 10 sample investors including:
-- ARK Innovation ETF (ARKK)
-- Berkshire Hathaway
-- Bridgewater Associates
-- And more...
+This creates:
+- **10 Featured Investors**: ARK Innovation ETF, Berkshire Hathaway, Bridgewater Associates, Renaissance Technologies, Soros Fund Management, Duquesne Family Office, Fidelity Contrafund, CalPERS, Pershing Square, and ARK Genomics ETF
+- **Sample Holdings**: Realistic portfolio data for demonstration (Berkshire: 5 holdings, ARK: 4 holdings, Pershing Square: 3 holdings)
+- **Holdings Changes**: Position delta tracking (new positions, increased/decreased holdings)
+- **AI Analysis**: LLM-generated rationale for holdings including fundamental, technical, sentiment, and news-based factors
+
+After seeding, you can:
+1. Register a user via the UI: http://localhost:3000
+2. Log in and explore the dashboard
+3. Click on any featured investor to see their holdings with complete portfolio analysis
+
+### API Endpoints for Portfolio Analysis
+
+The backend provides comprehensive REST APIs for portfolio data and AI analysis:
+
+#### Holdings Endpoints
+
+**Get Investor Holdings with Sector Allocation**
+```bash
+GET /api/investors/{investor_id}/holdings
+```
+Returns:
+- Holdings snapshot with all positions
+- **Sector allocation breakdown** (weight % per sector)
+- **Top 5 position changes** (shares_delta, value_delta, change_type)
+- Total portfolio value and position count
+
+Example response includes:
+```json
+{
+  "id": "915c951a-a28c-4665-8738-671e4872dd93",
+  "investor_id": "43a04be5-b1b7-4f09-bbb2-c09634c67e21",
+  "snapshot_date": "2026-02-02",
+  "total_positions": 5,
+  "total_value": "900000000000.00",
+  "records": [
+    {
+      "ticker": "BAC",
+      "company_name": "Bank of America",
+      "market_value": "45200000000.00",
+      "weight_percent": 5.02
+    }
+  ],
+  "sector_allocation": [
+    {
+      "sector": "Financials",
+      "weight_percent": 8.33,
+      "num_positions": 2
+    },
+    {
+      "sector": "Technology",
+      "weight_percent": 3.33,
+      "num_positions": 1
+    }
+  ],
+  "top_changes": [
+    {
+      "ticker": "BAC",
+      "company_name": "Bank of America",
+      "change_type": "added",
+      "shares_delta": "23191881",
+      "weight_delta": 0.02,
+      "value_delta": "1200000000.00"
+    }
+  ]
+}
+```
+
+#### AI Analysis Endpoints
+
+**Get AI-Generated Holdings Analysis**
+```bash
+GET /api/investors/{investor_id}/holdings/ai-analysis?limit=5
+```
+Returns: AI reports for top 5 holdings with:
+- **Sector classification**
+- **Multi-perspective rationale**:
+  - `fundamental`: Competitive advantages, business model analysis
+  - `technical`: Price momentum and technical levels
+  - `sentiment`: Institutional positioning and analyst views
+  - `news`: Recent catalysts and market events
+- **Risk factors**: Specific risks for the holding/sector
+- **Confidence score** (0-1): Model confidence in the analysis
+
+Example AI analysis response:
+```json
+{
+  "investor_id": "43a04be5-b1b7-4f09-bbb2-c09634c67e21",
+  "reports": [
+    {
+      "ticker": "BAC",
+      "analysis": {
+        "company": "Bank of America",
+        "sector": "Financials",
+        "current_weight": 5.02,
+        "holding_date": "2026-02-02",
+        "rationale": {
+          "fundamental": "Bank of America demonstrates strong competitive moat and recurring revenue model in Financials.",
+          "technical": "Stock exhibits healthy price momentum with support at key technical levels.",
+          "sentiment": "Institutional positioning remains constructive; analyst coverage is positive.",
+          "news": "Recent catalysts in Financials support thesis for sustained growth."
+        },
+        "risk_factors": [
+          "Financials sector cyclicality",
+          "Regulatory environment changes",
+          "Valuation compression risk"
+        ],
+        "confidence_score": 0.85
+      },
+      "generated_at": "2026-02-02T23:31:03.990467"
+    }
+  ]
+}
+```
+
+**Other Investor Endpoints**
+- `GET /api/investors` - List all investors with search/filter
+- `GET /api/investors/{investor_id}` - Get investor details
+- `GET /api/investors/{investor_id}/transparency-score` - Get transparency rating
+- `GET /api/investors/{investor_id}/holdings/dates` - Get historical snapshot dates
+- `GET /api/investors/{investor_id}/portfolio-overview` - Get portfolio summary
 
 ### Docker Commands Reference
 

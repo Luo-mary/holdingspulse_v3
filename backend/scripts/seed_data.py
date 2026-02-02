@@ -15,7 +15,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from sqlalchemy import select
+from datetime import timedelta
 from app.database import AsyncSessionLocal
+from app.models.user import User
+from app.models.holdings import HoldingsSnapshot, HoldingRecord, HoldingsChange, ChangeType
+from app.models.report import AICompanyReport
 from app.models.investor import (
     Investor,
     DisclosureSource,
@@ -32,7 +36,6 @@ from app.models.investor import (
     get_default_features_for_disclosure,
     get_default_alert_frequencies,
 )
-
 
 # =============================================================================
 # DIVERSE INVESTOR EXAMPLES
@@ -575,13 +578,320 @@ async def seed_investors():
             print(f"Created investor: {investor.name} ({investor.investor_type.value})")
         
         await session.commit()
-        print("\n✅ Seed data complete!")
+
+
+async def seed_holdings():
+    """Create sample holdings for featured investors with changes and AI reports."""
+    from datetime import datetime
+    from decimal import Decimal as D
+    
+    async with AsyncSessionLocal() as session:
+        # Get or create seed user for AI reports
+        result = await session.execute(select(User).where(User.email == "seed@holdingspulse.dev"))
+        user = result.scalars().first()
+        
+        if not user:
+            from app.services.auth import hash_password
+            user = User(
+                email="seed@holdingspulse.dev",
+                hashed_password=hash_password("seed123"),
+                name="Seed Data Generator",
+                is_active=True,
+                is_email_verified=True,
+            )
+            session.add(user)
+            await session.flush()
+        
+        # Sample holdings data with sector info and previous state for computing changes
+        holdings_map = {
+            "berkshire-hathaway": {
+                "date": datetime.utcnow().date(),
+                "total_value": D("900000000000"),
+                "source": "SEC_13F",
+                "records": [
+                    {"ticker": "BAC", "company_name": "Bank of America", "sector": "Financials", "shares": 1023191881, "market_value": 45200000000, "weight_percent": 5.02},
+                    {"ticker": "AXP", "company_name": "American Express", "sector": "Financials", "shares": 151610700, "market_value": 29850000000, "weight_percent": 3.31},
+                    {"ticker": "KO", "company_name": "Coca-Cola", "sector": "Consumer Discretionary", "shares": 400000000, "market_value": 26000000000, "weight_percent": 2.89},
+                    {"ticker": "TSLA", "company_name": "Tesla", "sector": "Technology", "shares": 100000000, "market_value": 30000000000, "weight_percent": 3.33},
+                    {"ticker": "OXY", "company_name": "Occidental Petroleum", "sector": "Energy", "shares": 200000000, "market_value": 18000000000, "weight_percent": 2.00},
+                ],
+                "prev_records": [
+                    {"ticker": "BAC", "company_name": "Bank of America", "sector": "Financials", "shares": 1000000000, "market_value": 44000000000, "weight_percent": 5.0},
+                    {"ticker": "AXP", "company_name": "American Express", "sector": "Financials", "shares": 150000000, "market_value": 29000000000, "weight_percent": 3.3},
+                    {"ticker": "KO", "company_name": "Coca-Cola", "sector": "Consumer Discretionary", "shares": 400000000, "market_value": 26000000000, "weight_percent": 2.95},
+                ],
+            },
+            "ark-arkk": {
+                "date": datetime.utcnow().date(),
+                "total_value": D("8000000000"),
+                "source": "ARK_DAILY",
+                "records": [
+                    {"ticker": "TSLA", "company_name": "Tesla Inc.", "sector": "Technology", "shares": 15000000, "market_value": 4500000000, "weight_percent": 56.25},
+                    {"ticker": "COIN", "company_name": "Coinbase Global", "sector": "Financials", "shares": 8000000, "market_value": 1600000000, "weight_percent": 20.00},
+                    {"ticker": "CRISPR", "company_name": "CRISPR Therapeutics", "sector": "Healthcare", "shares": 4000000, "market_value": 1200000000, "weight_percent": 15.00},
+                    {"ticker": "ROKU", "company_name": "Roku Inc.", "sector": "Technology", "shares": 5000000, "market_value": 700000000, "weight_percent": 8.75},
+                ],
+                "prev_records": [
+                    {"ticker": "TSLA", "company_name": "Tesla Inc.", "sector": "Technology", "shares": 14000000, "market_value": 4200000000, "weight_percent": 58.33},
+                    {"ticker": "COIN", "company_name": "Coinbase Global", "sector": "Financials", "shares": 8000000, "market_value": 1600000000, "weight_percent": 22.22},
+                ],
+            },
+            "pershing-square": {
+                "date": datetime.utcnow().date(),
+                "total_value": D("16000000000"),
+                "source": "SEC_13F",
+                "records": [
+                    {"ticker": "PSH", "company_name": "Pershing Square Holdings", "sector": "Financials", "shares": 100000000, "market_value": 8000000000, "weight_percent": 50.00},
+                    {"ticker": "UMG", "company_name": "Universal Music Group", "sector": "Consumer Discretionary", "shares": 50000000, "market_value": 4000000000, "weight_percent": 25.00},
+                    {"ticker": "GOOGL", "company_name": "Alphabet Inc.", "sector": "Technology", "shares": 5000000, "market_value": 4000000000, "weight_percent": 25.00},
+                ],
+                "prev_records": [],
+            },
+        }
+        
+        for slug, holdings_data in holdings_map.items():
+            # Get investor
+            result = await session.execute(
+                select(Investor).where(Investor.slug == slug)
+            )
+            investor = result.scalar_one_or_none()
+            
+            if not investor:
+                continue
+            
+            # Check if holdings already exist
+            result = await session.execute(
+                select(HoldingsSnapshot).where(HoldingsSnapshot.investor_id == investor.id)
+            )
+            if result.scalar_one_or_none():
+                print(f"Skipping existing holdings for: {investor.name}")
+                continue
+            
+            # Create snapshot
+            snapshot = HoldingsSnapshot(
+                investor_id=investor.id,
+                snapshot_date=holdings_data["date"],
+                source=holdings_data["source"],
+                total_positions=len(holdings_data["records"]),
+                total_value=holdings_data["total_value"],
+            )
+            session.add(snapshot)
+            await session.flush()
+            
+            # Add holding records with sector info
+            for rec_data in holdings_data["records"]:
+                record = HoldingRecord(
+                    snapshot_id=snapshot.id,
+                    ticker=rec_data["ticker"],
+                    company_name=rec_data["company_name"],
+                    sector=rec_data.get("sector"),
+                    shares=rec_data.get("shares"),
+                    market_value=rec_data.get("market_value"),
+                    weight_percent=rec_data.get("weight_percent"),
+                )
+                session.add(record)
+            
+            await session.flush()
+            
+            # Create holdings changes (comparing prev to current)
+            prev_records_map = {r["ticker"]: r for r in holdings_data.get("prev_records", [])}
+            current_records_map = {r["ticker"]: r for r in holdings_data["records"]}
+            
+            for ticker, curr_record in current_records_map.items():
+                prev_record = prev_records_map.get(ticker)
+                
+                if prev_record:
+                    # Position size changed
+                    shares_delta = int(curr_record["shares"]) - int(prev_record["shares"])
+                    value_delta = float(curr_record["market_value"]) - float(prev_record["market_value"])
+                    weight_delta = float(curr_record["weight_percent"]) - float(prev_record["weight_percent"])
+                    
+                    if shares_delta > 0:
+                        change_type = ChangeType.ADDED
+                    elif shares_delta < 0:
+                        change_type = ChangeType.REDUCED
+                    else:
+                        change_type = ChangeType.ADDED  # Default to ADDED if unclear
+                    
+                    change = HoldingsChange(
+                        investor_id=investor.id,
+                        ticker=ticker,
+                        company_name=curr_record["company_name"],
+                        change_type=change_type,
+                        from_date=holdings_data["date"] - timedelta(days=30),
+                        to_date=holdings_data["date"],
+                        shares_before=prev_record["shares"],
+                        shares_after=curr_record["shares"],
+                        shares_delta=shares_delta,
+                        weight_before=prev_record["weight_percent"],
+                        weight_after=curr_record["weight_percent"],
+                        weight_delta=weight_delta,
+                        value_before=prev_record["market_value"],
+                        value_after=curr_record["market_value"],
+                        value_delta=value_delta,
+                    )
+                    session.add(change)
+                else:
+                    # New position
+                    change = HoldingsChange(
+                        investor_id=investor.id,
+                        ticker=ticker,
+                        company_name=curr_record["company_name"],
+                        change_type=ChangeType.NEW,
+                        from_date=holdings_data["date"] - timedelta(days=30),
+                        to_date=holdings_data["date"],
+                        shares_after=curr_record["shares"],
+                        weight_after=curr_record["weight_percent"],
+                        value_after=curr_record["market_value"],
+                    )
+                    session.add(change)
+            
+            await session.flush()
+            
+            # Create AI Company Reports for top changes/holdings with evidence-based reasoning
+            top_holdings = sorted(
+                holdings_data.get("records", []),
+                key=lambda x: float(x.get("market_value", 0)),
+                reverse=True
+            )[:3]
+            
+            for rec in top_holdings:
+                sector = rec.get("sector", "Unknown")
+                weight_pct = float(rec.get("weight_percent", 0))
+                
+                # Determine position status based on weight
+                if weight_pct > 5:
+                    position_status = "core_holding"
+                    position_desc = "significant core holding"
+                elif weight_pct > 2:
+                    position_status = "significant_position"
+                    position_desc = "meaningful allocation"
+                else:
+                    position_status = "emerging"
+                    position_desc = "emerging position"
+                
+                # Get change information if available
+                position_change = None
+                for change in [c for c in holdings_data.get("prev_records", []) if c["ticker"] == rec["ticker"]]:
+                    position_change = change
+                
+                # Build evidence-based pillars
+                reasoning_pillars = []
+                
+                # Pillar 1: Capital Allocation
+                reasoning_pillars.append({
+                    "name": "Capital Allocation Strategy",
+                    "description": f"How {investor.name} weights this position in portfolio",
+                    "evidence_signals": [{
+                        "type": "position_size",
+                        "source": "Holdings Data",
+                        "observation": f"{rec['ticker']}: {weight_pct:.2f}% of {investor.name}'s portfolio"
+                    }],
+                    "confidence": "high",
+                    "key_observation": f"This is a {position_desc} in {investor.name}'s disclosed holdings"
+                })
+                
+                # Pillar 2: Position Changes (if applicable)
+                if position_change:
+                    shares_change = float(rec.get("shares", 0)) - float(position_change.get("shares", 0))
+                    if shares_change != 0:
+                        direction = "increased" if shares_change > 0 else "decreased"
+                        reasoning_pillars.append({
+                            "name": "Position Activity",
+                            "description": "Recent changes to position size",
+                            "evidence_signals": [{
+                                "type": "holdings_change",
+                                "source": f"Holdings comparison {position_change.get('snapshot_date', 'recent')} to {holdings_data['date'].isoformat()}",
+                                "observation": f"{rec['ticker']} position {direction} by {abs(shares_change):,.0f} shares"
+                            }],
+                            "confidence": "high",
+                            "key_observation": f"{investor.name} is actively {'building' if shares_change > 0 else 'reducing'} its {rec['ticker']} position"
+                        })
+                
+                # Pillar 3: Sector Context
+                reasoning_pillars.append({
+                    "name": "Sector Positioning",
+                    "description": f"Exposure to {sector} sector",
+                    "evidence_signals": [{
+                        "type": "sector_concentration",
+                        "source": "Portfolio Composition",
+                        "observation": f"{sector} sector position in {investor.name}'s portfolio"
+                    }],
+                    "confidence": "medium",
+                    "key_observation": f"{rec['ticker']} is {investor.name}'s primary {sector} sector exposure in disclosed holdings"
+                })
+                
+                ai_report = AICompanyReport(
+                    user_id=user.id,
+                    investor_id=investor.id,
+                    ticker=rec["ticker"],
+                    json_payload={
+                        # Core position info
+                        "company": rec["company_name"],
+                        "sector": sector,
+                        "current_weight": weight_pct,
+                        "position_status": position_status,
+                        "holding_date": holdings_data["date"].isoformat(),
+                        
+                        # Evidence-based reasoning (focused, not boilerplate)
+                        "reasoning_pillars": reasoning_pillars,
+                        
+                        # Risk factors specific to this position
+                        "risk_factors": [
+                            f"Concentration risk if {sector} sector declines sharply",
+                            "Liquidity changes in individual position",
+                            "Changes in investor's rebalancing strategy",
+                        ],
+                        
+                        # Evidence panel - what we know and don't know
+                        "evidence": {
+                            "disclosure_type": investor.investor_type,
+                            "disclosure_frequency": "quarterly" if investor.investor_type == "hedge_fund" else "periodic",
+                            "data_availability": {
+                                "position_data": "current",
+                                "execution_details": "not_available",
+                                "trading_rationale": "not_available",
+                                "investor_conviction": "inferred",
+                            },
+                            "what_we_dont_know": [
+                                "Exact execution prices and dates",
+                                "Private reasoning behind position decisions",
+                                "Time horizon (short-term vs long-term)",
+                                "Whether position is core or tactical",
+                                "Investor's current views (disclosure is historical)",
+                            ]
+                        },
+                        
+                        # Confidence and compliance
+                        "confidence": "medium",
+                        "confidence_basis": "Holdings data only; reasoning is inferred",
+                        "key_insight": f"{investor.name} holds {rec['ticker']} as {position_desc} ({weight_pct:.2f}% weight), indicating this {sector} name meets their investment criteria",
+                        
+                        # Strict compliance disclaimers
+                        "disclaimers": [
+                            "Analysis based only on disclosed holdings data",
+                            "Does not constitute investment advice",
+                            "Reasoning about investor intent is speculative",
+                            "Historical data; investor views may have changed",
+                            "Use for research purposes only",
+                        ]
+                    }
+                )
+                session.add(ai_report)
+            
+            await session.flush()
+            print(f"Created {len(holdings_data['records'])} holdings + {len(prev_records_map)} changes + {min(3, len(top_holdings))} evidence-based AI reports for: {investor.name}")
+        
+        await session.commit()
+        print("\n✅ Holdings seed data with evidence-based reasoning complete!")
 
 
 async def main():
     """Main entry point."""
     print("🌱 Seeding HoldingsPulse database with diverse investor examples...\n")
     await seed_investors()
+    print("\n📊 Creating sample holdings data...\n")
+    await seed_holdings()
 
 
 if __name__ == "__main__":

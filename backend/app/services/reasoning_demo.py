@@ -20,8 +20,8 @@ import json
 import re
 from typing import Dict, List, Any
 
-from google import genai
-from google.genai import types
+import google.generativeai as genai
+from google.generativeai import types
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -104,31 +104,50 @@ def clean_json_text(text: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Sync demo endpoint (kept for /analyze router)
+# Core function for all 6-pillar analysis (used by company-rationale endpoint)
 # ---------------------------------------------------------------------------
 
-def run_reasoning_demo(query: str, context: dict | None = None) -> Dict[str, Any]:
-    """Original sync demo — used by POST /analyze."""
+async def call_gemini_6pillar(
+    query: str,
+    system_instruction: str,
+    is_async: bool = True,
+) -> str:
+    """
+    Core function to call Gemini API for 6-pillar analysis.
+    
+    Args:
+        query: The analysis request
+        system_instruction: Custom system instruction for the specific use case
+        is_async: Whether to run async (for generate_gemini_rationale) or sync (for run_reasoning_demo)
+    
+    Returns:
+        Raw JSON response text from Gemini
+    """
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY is not set.")
 
     client = genai.Client(api_key=api_key)
-    response = None
 
-    system_instruction = (
-        "You are an expert Institutional Investment Strategist. Return ONLY a valid JSON object.\n"
-        "Identify the TOP 3 position changes and MUST provide a 6-pillar analysis for each.\n"
-        "PILLARS: industry_competition, product_sales, fundamentals, reputation_papers, technical_analysis, synthesis.\n\n"
-        "CONSTRAINTS:\n"
-        "1. Be concise: Max 60 words per pillar.\n"
-        "2. Your entire response MUST be wrapped in a single root object { ... }"
-    )
-
-    try:
+    if is_async:
+        # Run sync generate_content in thread pool for async context
+        response = await asyncio.to_thread(
+            client.models.generate_content,
+            model="gemini-3-flash-preview",
+            contents=query,
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                tools=[types.Tool(google_search=types.GoogleSearch())],
+                response_mime_type="application/json",
+                max_output_tokens=6000,
+                temperature=0.2,
+            ),
+        )
+    else:
+        # Sync call (blocking)
         response = client.models.generate_content(
             model="gemini-3-flash-preview",
-            contents=f"Analyze portfolio changes for: {query}",
+            contents=query,
             config=types.GenerateContentConfig(
                 system_instruction=system_instruction,
                 tools=[types.Tool(google_search=types.GoogleSearch())],
@@ -138,63 +157,8 @@ def run_reasoning_demo(query: str, context: dict | None = None) -> Dict[str, Any
             ),
         )
 
-        cleaned_json = clean_json_text(response.text)
-        raw_data_tmp = json.loads(cleaned_json)
+    return response.text
 
-        if isinstance(raw_data_tmp, list):
-            raw_data = {
-                "institution_name": "Detected Entity",
-                "reporting_periods": "Latest Filings",
-                "analyses": raw_data_tmp,
-                "evidence": [],
-            }
-        else:
-            raw_data = raw_data_tmp
-
-        if not raw_data.get("evidence") and raw_data.get("analyses"):
-            for item in raw_data["analyses"]:
-                if "evidence" in item:
-                    raw_data.setdefault("evidence", []).extend(item["evidence"])
-
-        stock_analyses = raw_data.get("analyses", [])
-        report = f"## Analysis Report: {raw_data.get('institution_name')}\n\n"
-        for stock in stock_analyses:
-            detail = stock.get("analysis", stock)
-            report += f"### {stock.get('ticker', 'N/A')} ({stock.get('change_target', 'Change')})\n"
-            report += f"- **Competition**: {detail.get('industry_competition')}\n"
-            report += f"- **Fundamentals**: {detail.get('fundamentals')}\n"
-            report += f"- **Synthesis**: {detail.get('synthesis')}\n\n---\n"
-        raw_data["final_answer"] = report
-
-    except Exception as e:
-        raw_output = response.text if response else "No response generated"
-        logger.error(f"run_reasoning_demo error: {e}")
-        raw_data = {
-            "error": "PARSING_OR_TIMEOUT_ERROR",
-            "details": str(e),
-            "final_answer": f"System Error: {e}. Check console for details.",
-            "analyses": [],
-            "evidence": [],
-            "raw_debug": raw_output[:500],
-        }
-
-    return {
-        "task": "Institutional Portfolio Analysis",
-        "prompt_version": "v7_adaptive_json",
-        "institution_name": raw_data.get("institution_name", "N/A"),
-        "reporting_periods": raw_data.get("reporting_periods", "N/A"),
-        "analyses": raw_data.get("analyses", []),
-        "final_answer": raw_data.get("final_answer", ""),
-        "evidence": raw_data.get("evidence", []),
-        "checks": [
-            {
-                "name": "json_integrity",
-                "status": "pass" if "error" not in raw_data else "fail",
-                "note": raw_data.get("details", "OK"),
-            }
-        ],
-        "next_actions": ["Review source data"],
-    }
 
 
 # ---------------------------------------------------------------------------
@@ -209,17 +173,9 @@ async def generate_gemini_rationale(
     activity_summary: str,
 ) -> dict:
     """
-    Call Gemini 3 Flash with Google Search grounding for a single stock.
-
-    Returns raw Gemini output dict with 6 pillars and evidence.
-    Raises RuntimeError if GEMINI_API_KEY is not configured.
+    Async endpoint for single-company analysis.
+    Analyzes why an investor changed a position and returns 6-pillar rationale.
     """
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        raise RuntimeError("GEMINI_API_KEY is not set.")
-
-    client = genai.Client(api_key=api_key)
-
     system_instruction = (
         "You are an expert Institutional Investment Strategist. "
         "Return ONLY a valid JSON object with a 6-pillar analysis.\n\n"
@@ -248,23 +204,16 @@ async def generate_gemini_rationale(
         f"Context from public filings:\n{activity_summary}"
     )
 
-    # google.genai Client uses sync generate_content; run in thread pool
-    response = await asyncio.to_thread(
-        client.models.generate_content,
-        model="gemini-3-flash-preview",
-        contents=query,
-        config=types.GenerateContentConfig(
-            system_instruction=system_instruction,
-            tools=[types.Tool(google_search=types.GoogleSearch())],
-            response_mime_type="application/json",
-            max_output_tokens=6000,
-            temperature=0.2,
-        ),
+    # Call core Gemini function (async mode)
+    response_text = await call_gemini_6pillar(
+        query=query,
+        system_instruction=system_instruction,
+        is_async=True
     )
 
-    logger.info(f"Gemini rationale raw output for {ticker}: {response.text[:200]}...")
+    logger.info(f"Gemini rationale raw output for {ticker}: {response_text[:200]}...")
 
-    cleaned = clean_json_text(response.text)
+    cleaned = clean_json_text(response_text)
     result = json.loads(cleaned)
 
     # Normalize: if Gemini returned an array, take first item
@@ -356,3 +305,103 @@ def to_company_rationale_response(
         ),
         "disclaimer": DISCLAIMER,
     }
+
+
+# ---------------------------------------------------------------------------
+# Sync reasoning demo for /api/ai/reasoning-demo endpoint
+# ---------------------------------------------------------------------------
+
+def run_reasoning_demo(
+    investor_name: str,
+    ticker: str,
+    company_name: str,
+    change_type: str,
+    activity_summary: str,
+) -> dict:
+    """
+    Synchronous endpoint for 6-pillar reasoning demo.
+    
+    This function demonstrates Gemini 3's reasoning capabilities in a
+    blocking manner (suitable for demo/testing). For production use,
+    prefer the async version via /api/ai/company-rationale.
+    
+    COMPLIANCE:
+    - Returns hypothetical analysis only
+    - No investment advice or predictions
+    - Includes mandatory disclaimers
+    
+    Args:
+        investor_name: Name of the investor
+        ticker: Stock ticker symbol
+        company_name: Name of the company
+        change_type: Type of change (e.g., "increased", "decreased")
+        activity_summary: Summary of disclosed activity
+    
+    Returns:
+        dict: AICompanyRationaleResponse-compatible response
+    """
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY is not set.")
+
+    client = genai.Client(api_key=api_key)
+
+    system_instruction = (
+        "You are an expert Institutional Investment Strategist. "
+        "Return ONLY a valid JSON object with a 6-pillar analysis.\n\n"
+        "REQUIRED JSON STRUCTURE:\n"
+        "{\n"
+        '  "company_overview": "Brief factual description of the company (1-2 sentences)",\n'
+        '  "industry_competition": "Industry landscape and competitive positioning (max 80 words)",\n'
+        '  "product_sales": "Product pipeline, revenue drivers, recent sales trends (max 80 words)",\n'
+        '  "fundamentals": "Key financial metrics: P/E, revenue growth, margins (max 80 words)",\n'
+        '  "reputation_papers": "Recent analyst coverage, research notes, market sentiment (max 80 words)",\n'
+        '  "technical_analysis": "Recent price action, volume trends, key levels (max 80 words)",\n'
+        '  "synthesis": "Overall hypothesis for why this investor may have taken this action (max 100 words)",\n'
+        '  "evidence": [{"id": "E1", "url": "https://...", "quote": "short snippet"}]\n'
+        "}\n\n"
+        "CONSTRAINTS:\n"
+        "1. Frame ALL analysis as HYPOTHETICAL — you do NOT know the investor's actual reasoning.\n"
+        "2. NEVER recommend buying or selling. NEVER predict future prices.\n"
+        "3. Use Google Search to ground claims with real data where possible.\n"
+        "4. Evidence array should contain sources found via search.\n"
+        "5. Keep the response factual and concise."
+    )
+
+    query = (
+        f"Analyze why {investor_name} {change_type} their position in "
+        f"{ticker} ({company_name}).\n\n"
+        f"Context from public filings:\n{activity_summary}"
+    )
+
+    # Sync call (blocking)
+    response = client.models.generate_content(
+        model="gemini-3-flash-preview",
+        contents=query,
+        config=types.GenerateContentConfig(
+            system_instruction=system_instruction,
+            tools=[types.Tool(google_search=types.GoogleSearch())],
+            response_mime_type="application/json",
+            max_output_tokens=6000,
+            temperature=0.2,
+        ),
+    )
+
+    response_text = response.text
+    logger.info(f"Gemini reasoning demo output for {ticker}: {response_text[:200]}...")
+
+    cleaned = clean_json_text(response_text)
+    result = json.loads(cleaned)
+
+    # Normalize: if Gemini returned an array, take first item
+    if isinstance(result, list):
+        result = result[0] if result else {}
+
+    # Map to response format
+    return to_company_rationale_response(
+        gemini_result=result,
+        investor_name=investor_name,
+        company_name=company_name,
+        ticker=ticker,
+        activity_summary=activity_summary,
+    )

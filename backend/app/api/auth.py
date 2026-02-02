@@ -63,8 +63,13 @@ async def register(request: RegisterRequest, db: DB, background_tasks: Backgroun
     await db.commit()
     await db.refresh(user)
     
-    # Send verification email
-    background_tasks.add_task(send_verification_email, user.email, user.id)
+    # Send verification email (non-blocking)
+    try:
+        background_tasks.add_task(send_verification_email, user.email, user.id)
+    except Exception as e:
+        # Log but don't fail registration if email fails
+        import logging
+        logging.error(f"Failed to queue verification email: {e}")
     
     return user
 

@@ -22,19 +22,11 @@ class HoldingRecordResponse(BaseModel):
         from_attributes = True
 
 
-class HoldingsSnapshotResponse(BaseModel):
-    """Holdings snapshot response."""
-    id: UUID
-    investor_id: UUID
-    snapshot_date: date
-    filing_date: date | None
-    period_end_date: date | None
-    total_positions: int
-    total_value: Decimal | None
-    records: list[HoldingRecordResponse] | None = None
-    
-    class Config:
-        from_attributes = True
+class SectorAllocationResponse(BaseModel):
+    """Sector allocation breakdown."""
+    sector: str
+    weight_percent: float
+    num_positions: int
 
 
 class HoldingsChangeResponse(BaseModel):
@@ -58,6 +50,23 @@ class HoldingsChangeResponse(BaseModel):
     value_delta: Decimal | None
     price_range_low: Decimal | None
     price_range_high: Decimal | None
+    
+    class Config:
+        from_attributes = True
+
+
+class HoldingsSnapshotResponse(BaseModel):
+    """Holdings snapshot response."""
+    id: UUID
+    investor_id: UUID
+    snapshot_date: date
+    filing_date: date | None
+    period_end_date: date | None
+    total_positions: int
+    total_value: Decimal | None
+    records: list[HoldingRecordResponse] | None = None
+    sector_allocation: list[SectorAllocationResponse] | None = None
+    top_changes: list[HoldingsChangeResponse] | None = None
     
     class Config:
         from_attributes = True

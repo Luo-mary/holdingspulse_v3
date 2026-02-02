@@ -73,6 +73,7 @@ class HoldingRecord(Base):
     ticker = Column(String(20), nullable=False, index=True)
     company_name = Column(String(255), nullable=True)
     cusip = Column(String(20), nullable=True)
+    sector = Column(String(100), nullable=True)  # Sector classification
     
     shares = Column(Numeric(20, 4), nullable=True)
     market_value = Column(Numeric(20, 2), nullable=True)
