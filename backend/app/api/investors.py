@@ -470,7 +470,8 @@ async def get_investor_holdings(
     For 13F filings, multiple entries for the same company (same CUSIP)
     are aggregated into a single record.  Weight percentages are computed
     from market values when not already present.  Records are returned
-    sorted by market value descending.
+    sorted by market value descending. Includes sector allocation and
+    top holdings changes.
     """
     investor_uuid = await _resolve_investor_uuid(investor_id, db)
     query = (
@@ -535,15 +536,60 @@ async def get_investor_holdings(
         reverse=True,
     )
 
+    # --- Compute sector allocation ---
+    sector_map: dict[str, dict] = {}
+    for r in agg_records:
+        # For now, sector is not in aggregated records, need to look at original records
+        pass
+    
+    # Recompute sector allocation from original records with sector info
+    for r in records:
+        sector = r.sector or "Unknown"
+        if sector not in sector_map:
+            sector_map[sector] = {"weight": D(0), "count": 0}
+        sector_map[sector]["weight"] += r.weight_percent or D(0)
+        sector_map[sector]["count"] += 1
+    
+    sector_allocation = None
+    if sector_map:
+        sector_allocation = [
+            {
+                "sector": sector,
+                "weight_percent": float(round(data["weight"], 2)),
+                "num_positions": data["count"]
+            }
+            for sector, data in sorted(
+                sector_map.items(),
+                key=lambda x: float(x[1]["weight"]),
+                reverse=True
+            )
+        ]
+
+    # --- Get top holdings changes ---
+    top_changes = None
+    try:
+        from app.models.holdings import HoldingsChange
+        changes_result = await db.execute(
+            select(HoldingsChange)
+            .where(HoldingsChange.investor_id == investor_uuid)
+            .order_by(HoldingsChange.to_date.desc(), HoldingsChange.value_delta.desc())
+            .limit(5)
+        )
+        top_changes = changes_result.scalars().all()
+    except:
+        pass
+
     return {
         "id": str(snapshot.id),
         "investor_id": str(snapshot.investor_id),
-        "snapshot_date": str(snapshot.snapshot_date),
-        "filing_date": str(snapshot.filing_date) if snapshot.filing_date else None,
-        "period_end_date": str(snapshot.period_end_date) if snapshot.period_end_date else None,
+        "snapshot_date": snapshot.snapshot_date,
+        "filing_date": snapshot.filing_date,
+        "period_end_date": snapshot.period_end_date,
         "total_positions": len(agg_records),
-        "total_value": str(snapshot.total_value) if snapshot.total_value else None,
+        "total_value": snapshot.total_value,
         "records": agg_records,
+        "sector_allocation": sector_allocation,
+        "top_changes": top_changes,
     }
 
 
@@ -568,6 +614,52 @@ async def get_holdings_dates(investor_id: str, db: DB):
             for d in dates
         ]
     }
+
+
+@router.get("/{investor_id}/holdings/ai-analysis")
+async def get_holdings_ai_analysis(
+    investor_id: str,
+    db: DB,
+    limit: int = 5,
+):
+    """Get AI-generated analysis for investor's holdings.
+    
+    Returns AI-generated reports for top holdings including:
+    - Sector classification
+    - Investment rationale (fundamental, technical, sentiment, news factors)
+    - Risk factors
+    - Confidence scores
+    """
+    investor_uuid = await _resolve_investor_uuid(investor_id, db)
+    
+    try:
+        from app.models.report import AICompanyReport
+        
+        result = await db.execute(
+            select(AICompanyReport)
+            .where(AICompanyReport.investor_id == investor_uuid)
+            .order_by(AICompanyReport.generated_at.desc())
+            .limit(limit)
+        )
+        reports = result.scalars().all()
+        
+        return {
+            "investor_id": str(investor_uuid),
+            "reports": [
+                {
+                    "ticker": r.ticker,
+                    "analysis": r.json_payload,
+                    "generated_at": r.generated_at.isoformat(),
+                }
+                for r in reports
+            ],
+        }
+    except Exception as e:
+        return {
+            "investor_id": str(investor_uuid),
+            "reports": [],
+            "error": str(e),
+        }
 
 
 @router.get("/{investor_id}/portfolio-overview")

@@ -10,6 +10,9 @@ GEMINI 3 HACKATHON:
 - Multimodal analysis endpoints for chart/document analysis
 - Enhanced reasoning for deep financial pattern detection
 """
+import json
+import logging
+import os
 from datetime import date, timedelta
 from uuid import UUID
 from typing import Optional
@@ -39,9 +42,11 @@ from app.services.ai import (
 from app.services.reasoning_demo import (
     generate_gemini_rationale,
     to_company_rationale_response,
+    run_reasoning_demo,
 )
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 @router.get("/investor-summary/{investor_id}", response_model=AISummaryResponse)
@@ -218,24 +223,33 @@ async def generate_company_rationale_report(
     activity_lines: list[str] = []
     change_type = "changed"
     for c in changes[:5]:
-        ct = c.change_type.value if c.change_type else "CHANGED"
+        ct = c.change_type.value.upper() if c.change_type else "CHANGED"
         change_type = ct
-        delta = f"{c.shares_delta:+,.0f} shares" if c.shares_delta else ""
+        # Format shares delta nicely
+        if c.shares_delta and c.shares_delta != 0:
+            shares_str = f"{c.shares_delta:+,.0f} shares"
+        else:
+            shares_str = ""
+        # Format value delta if available
+        if c.value_delta and c.value_delta != 0:
+            value_str = f" (${c.value_delta:+,.0f})"
+        else:
+            value_str = ""
         activity_lines.append(
-            f"{ct}: {c.from_date} to {c.to_date} {delta}"
+            f"• {ct}: {shares_str}{value_str}"
         )
     for a in actions[:5]:
-        at = a.action_type.value if a.action_type else "TRADE"
+        at = a.action_type.value.upper() if a.action_type else "TRADE"
+        shares_info = f"{a.shares:,.0f} shares" if a.shares else ""
+        date_str = a.trade_date.isoformat() if a.trade_date else "date unknown"
         activity_lines.append(
-            f"{at}: {a.trade_date} — {a.shares:,.0f} shares" if a.shares else f"{at}: {a.trade_date}"
+            f"• {at}: {shares_info} on {date_str}"
         )
     activity_summary = "\n".join(activity_lines) if activity_lines else (
         f"{investor.name} has a disclosed position in {resolved_ticker}."
     )
 
-    # --- Primary: Gemini 3 Flash with Google Search grounding ---
-    import os
-    import logging
+    # --- Primary: Gemini with 6-pillar analysis ---
     _logger = logging.getLogger(__name__)
 
     rationale_dict: dict | None = None
@@ -303,6 +317,122 @@ async def generate_company_rationale_report(
         await db.commit()
 
     return rationale_dict
+
+
+@router.post("/company-rationale-mock", response_model=AICompanyRationaleResponse)
+async def generate_company_rationale_mock(
+    request: AICompanyRationaleRequest,
+):
+    """
+    TEMPORARY MOCK ENDPOINT for testing frontend 6-pillar display.
+    Returns a complete mock response with all 6 pillars and evidence panel.
+    
+    Usage: Call this endpoint instead of /company-rationale to test frontend.
+    DELETE THIS after Gemini API quota is restored and real endpoint is verified.
+    """
+    return {
+        "company_overview": f"{request.ticker} is a major corporation with significant market presence in its sector.",
+        "investor_activity_summary": "Recent disclosed activity shows strategic position changes including both new investments and reductions in specific holdings.",
+        "possible_rationales": [
+            {
+                "hypothesis": "[Industry & Competition] The competitive landscape has shifted significantly, with new entrants and changing market dynamics affecting strategic positioning.",
+                "supporting_signals": ["Based on Industry & Competition analysis"],
+                "evidence_ids": ["E1"],
+                "confidence": "low"
+            },
+            {
+                "hypothesis": "[Product & Sales] Recent product launches and sales performance indicate evolving market demand patterns and revenue diversification opportunities.",
+                "supporting_signals": ["Based on Product & Sales analysis"],
+                "evidence_ids": ["E2"],
+                "confidence": "low"
+            },
+            {
+                "hypothesis": "[Financial Fundamentals] Balance sheet strength and cash flow metrics show improving operational efficiency and financial flexibility.",
+                "supporting_signals": ["Based on Financial Fundamentals analysis"],
+                "evidence_ids": ["E3"],
+                "confidence": "low"
+            },
+            {
+                "hypothesis": "[Research & Reputation] Market sentiment and analyst coverage patterns have evolved, reflecting changing institutional perspectives on valuation.",
+                "supporting_signals": ["Based on Research & Reputation analysis"],
+                "evidence_ids": ["E4"],
+                "confidence": "low"
+            },
+            {
+                "hypothesis": "[Technical Analysis] Price action, volume trends, and institutional flow patterns suggest tactical repositioning by major market participants.",
+                "supporting_signals": ["Based on Technical Analysis analysis"],
+                "evidence_ids": [],
+                "confidence": "low"
+            },
+            {
+                "hypothesis": "[Synthesis] Overall, the position changes likely reflect a strategic reassessment combining fundamental analysis, sector rotation considerations, and portfolio risk management objectives.",
+                "supporting_signals": ["Based on Synthesis analysis"],
+                "evidence_ids": ["E1", "E2", "E3", "E4"],
+                "confidence": "medium"
+            }
+        ],
+        "patterns_vs_history": "This activity pattern represents a notable strategic shift compared to historical positioning, potentially indicating evolving investment thesis or portfolio rebalancing.",
+        "evidence_panel": {
+            "signals_used": [
+                {
+                    "signal_id": "DISC_META_001",
+                    "category": "disclosure_metadata",
+                    "description": f"Comprehensive analysis of disclosed holdings activity in {request.ticker}",
+                    "source": "Public regulatory filings (13F, 13G)",
+                    "value": "Strategic position change reflecting institutional decision-making"
+                },
+                {
+                    "signal_id": "E1",
+                    "category": "web_search",
+                    "description": "Industry competitive analysis reveals shifting market dynamics and emerging sector trends",
+                    "source": "Market intelligence reports",
+                    "value": "https://example.com/industry-competitive-landscape"
+                },
+                {
+                    "signal_id": "E2",
+                    "category": "web_search",
+                    "description": "Product performance data shows evolving consumer demand patterns and revenue mix changes",
+                    "source": "Company earnings reports & market data",
+                    "value": "https://example.com/product-performance-analysis"
+                },
+                {
+                    "signal_id": "E3",
+                    "category": "web_search",
+                    "description": "Financial statement analysis indicates improving operational metrics and capital efficiency",
+                    "source": "SEC filings & financial databases",
+                    "value": "https://example.com/financial-fundamentals"
+                },
+                {
+                    "signal_id": "E4",
+                    "category": "web_search",
+                    "description": "Institutional analyst reports and research coverage provide valuation perspective shifts",
+                    "source": "Equity research & analyst consensus",
+                    "value": "https://example.com/analyst-research-summary"
+                }
+            ],
+            "unknowns": [
+                {
+                    "unknown_id": "execution_price",
+                    "description": "The exact price(s) at which trades were executed",
+                    "is_standard": True
+                },
+                {
+                    "unknown_id": "investor_reasoning",
+                    "description": "The investor's actual private reasoning and decision-making process",
+                    "is_standard": True
+                },
+                {
+                    "unknown_id": "future_intentions",
+                    "description": "Whether the investor plans to increase, decrease, or maintain this position",
+                    "is_standard": True
+                }
+            ],
+            "evidence_completeness": "sufficient",
+            "should_auto_expand": False
+        },
+        "what_is_unknown": "We do not know the exact execution prices, the investor's private reasoning, or their future intentions.",
+        "disclaimer": "This analysis is generated by AI based on publicly available information. It represents hypothetical reasoning, not the investor's actual rationale. Do not make investment decisions based on this analysis."
+    }
 
 
 @router.get("/history")
@@ -613,6 +743,122 @@ async def get_deep_analysis_with_reasoning(
     }
 
 
+@router.post("/reasoning-demo")
+async def reasoning_demo_endpoint(
+    request: AICompanyRationaleRequest,
+    user: OptionalUser,
+    db: DB,
+):
+    """
+    Synchronous reasoning demo endpoint for 6-pillar analysis.
+
+    HACKATHON FEATURE: Demonstrates Gemini 3's 6-pillar institutional
+    investment reasoning in a blocking/demo mode.
+
+    This endpoint provides the same analysis as /company-rationale but
+    with synchronous (blocking) execution, suitable for demos and testing.
+
+    COMPLIANCE:
+    - Returns hypothetical analysis only
+    - All interpretations are framed as possible explanations
+    - No investment advice or predictions
+    - Includes mandatory disclaimers and limitations
+
+    Args:
+        request: Contains investor_id and ticker
+
+    Returns:
+        AICompanyRationaleResponse-compatible response
+    """
+    # Build minimal activity summary without database (for demo purposes)
+    # In a real scenario, you might want to look up holdings data
+    resolved_ticker = request.ticker.upper()
+    
+    # For demo, we can optionally look up the investor if DB is provided
+    investor_name = "Investor"
+    company_name = resolved_ticker
+    activity_summary = f"Position activity in {resolved_ticker}"
+    change_type = "changed"
+
+    # Try to get real data from database
+    try:
+        investor_uuid = await _resolve_investor_uuid(str(request.investor_id), db)
+        
+        investor_result = await db.execute(
+            select(Investor)
+            .options(selectinload(Investor.disclosure_sources))
+            .where(Investor.id == investor_uuid, Investor.is_active == True)
+        )
+        investor = investor_result.scalar_one_or_none()
+        
+        if investor:
+            investor_name = investor.name
+            
+            # Get company info
+            company_result = await db.execute(
+                select(Company).where(Company.ticker == resolved_ticker)
+            )
+            company = company_result.scalar_one_or_none()
+            if company:
+                company_name = company.name
+            
+            # Get investor's actions/changes for this ticker
+            changes_result = await db.execute(
+                select(HoldingsChange)
+                .where(
+                    HoldingsChange.investor_id == investor_uuid,
+                    HoldingsChange.ticker == resolved_ticker,
+                )
+                .order_by(HoldingsChange.to_date.desc())
+                .limit(5)
+            )
+            changes = changes_result.scalars().all()
+            
+            if changes:
+                change_type = changes[0].change_type.value if changes[0].change_type else "changed"
+                activity_lines = []
+                for c in changes:
+                    ct = c.change_type.value if c.change_type else "CHANGED"
+                    delta = f"{c.shares_delta:+,.0f} shares" if c.shares_delta else ""
+                    activity_lines.append(f"{ct}: {c.from_date} to {c.to_date} {delta}")
+                activity_summary = "\n".join(activity_lines)
+    except Exception as e:
+        # Silently fall back to demo mode if database lookup fails
+        logger.warning(f"Database lookup failed in reasoning-demo: {e}")
+
+    # Call synchronous reasoning function
+    try:
+        result = run_reasoning_demo(
+            investor_name=investor_name,
+            ticker=resolved_ticker,
+            company_name=company_name,
+            change_type=change_type,
+            activity_summary=activity_summary,
+        )
+        return result
+    except RuntimeError as e:
+        # If GEMINI_API_KEY is not set
+        if "GEMINI_API_KEY" in str(e):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Gemini API key not configured. Please set GEMINI_API_KEY environment variable.",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Reasoning engine failed: {str(e)}",
+        )
+    except json.JSONDecodeError as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to parse Gemini response: {str(e)}",
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Unexpected error in reasoning demo: {str(e)}",
+        )
+
+
 @router.get("/gemini-capabilities")
 async def get_gemini_capabilities():
     """
@@ -631,6 +877,11 @@ async def get_gemini_capabilities():
                     "name": "Text Generation with Structured Output",
                     "endpoint": "/api/ai/investor-summary/{id}",
                     "description": "Generate compliance-aware summaries of investor holdings changes",
+                },
+                {
+                    "name": "6-Pillar Reasoning Analysis",
+                    "endpoint": "/api/ai/reasoning-demo",
+                    "description": "Synchronous reasoning demo with institutional investment strategy analysis",
                 },
                 {
                     "name": "Multimodal Chart Analysis",
