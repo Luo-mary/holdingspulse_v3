@@ -1,14 +1,12 @@
 """
-AI client wrapper for multiple providers.
+AI client wrapper for Gemini.
 
-This module provides a unified interface for calling different AI providers
-(Gemini, OpenAI, Anthropic) with consistent error handling and response formatting.
+This module provides a unified interface for calling Gemini AI
+with consistent error handling and response formatting.
 """
 import json
 import logging
 from typing import Optional
-import openai
-from anthropic import Anthropic
 import google.generativeai as genai
 from app.config import settings
 
@@ -16,18 +14,7 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 
-# Initialize AI clients based on configuration
-if settings.openai_api_key:
-    openai_client = openai.AsyncOpenAI(api_key=settings.openai_api_key)
-else:
-    openai_client = None
-
-if settings.anthropic_api_key:
-    anthropic_client = Anthropic(api_key=settings.anthropic_api_key)
-else:
-    anthropic_client = None
-
-# Initialize Gemini 3 client
+# Initialize Gemini client
 if settings.gemini_api_key:
     genai.configure(api_key=settings.gemini_api_key)
     gemini_model = genai.GenerativeModel(
@@ -56,7 +43,7 @@ def _strip_markdown_json(text: str) -> str:
 
 async def call_ai(prompt: str, system_prompt: Optional[str] = None) -> str:
     """
-    Call the configured AI provider with the given prompt.
+    Call Gemini AI with the given prompt.
 
     Args:
         prompt: The user prompt to send to the AI
@@ -65,57 +52,11 @@ async def call_ai(prompt: str, system_prompt: Optional[str] = None) -> str:
     Returns:
         The AI's response as a string
 
-    Supports:
-        - Gemini 3 (primary) - Google's latest model with enhanced reasoning
-        - OpenAI GPT-4 (fallback)
-        - Anthropic Claude (fallback)
-
     Note:
-        Gemini 3 is the default for the Gemini 3 Hackathon submission.
+        Uses Gemini 2.0 Flash - Google's latest model with enhanced reasoning
     """
-    if settings.ai_provider == "gemini" and gemini_model:
-        # Use Gemini 3 - Google's latest model with enhanced reasoning
-        if system_prompt:
-            combined_prompt = f"{system_prompt}\n\n---\n\n{prompt}"
-        else:
-            combined_prompt = prompt
-            
-        response = await gemini_model.generate_content_async(
-            combined_prompt,
-            generation_config=genai.GenerationConfig(
-                temperature=0.2,
-                max_output_tokens=8000,
-            ),
-        )
-        return _strip_markdown_json(response.text)
-
-    elif settings.ai_provider == "openai" and openai_client:
-        messages = []
-        if system_prompt:
-            messages.append({"role": "system", "content": system_prompt})
-        messages.append({"role": "user", "content": prompt})
-        
-        response = await openai_client.chat.completions.create(
-            model=settings.ai_model,
-            messages=messages,
-            temperature=0.2,
-            max_tokens=2000,
-        )
-        return response.choices[0].message.content
-
-    elif settings.ai_provider == "anthropic" and anthropic_client:
-        kwargs = {"max_tokens": 2000, "messages": [{"role": "user", "content": prompt}]}
-        if system_prompt:
-            kwargs["system"] = system_prompt
-            
-        response = anthropic_client.messages.create(
-            model="claude-3-sonnet-20240229",
-            **kwargs,
-        )
-        return response.content[0].text
-
-    else:
-        logger.warning("No AI API configured - returning mock response")
+    if not gemini_model:
+        logger.warning("Gemini API not configured - returning mock response")
         return json.dumps({
             "headline": "Holdings Update Available",
             "what_changed": ["Position changes detected - API not configured for detailed analysis"],
@@ -126,7 +67,23 @@ async def call_ai(prompt: str, system_prompt: Optional[str] = None) -> str:
             "limitations": "AI summary unavailable - API key not configured.",
             "disclaimer": "This is not investment advice.",
         })
+    
+    # Use Gemini - Google's latest model with enhanced reasoning
+    if system_prompt:
+        combined_prompt = f"{system_prompt}\n\n---\n\n{prompt}"
+    else:
+        combined_prompt = prompt
+        
+    response = await gemini_model.generate_content_async(
+        combined_prompt,
+        generation_config=genai.GenerationConfig(
+            temperature=0.2,
+            max_output_tokens=8000,
+        ),
+    )
+    return _strip_markdown_json(response.text)
 
 
 # Export public API
-__all__ = ["call_ai", "gemini_model", "openai_client", "anthropic_client"]
+__all__ = ["call_ai", "gemini_model"]
+
