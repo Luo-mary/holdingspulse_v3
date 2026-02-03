@@ -171,38 +171,16 @@ async def generate_gemini_rationale(
     Async endpoint for single-company analysis.
     Analyzes why an investor changed a position and returns 6-pillar rationale.
     """
-    system_instruction = (
-        "You are an expert Institutional Investment Strategist. "
-        "Return ONLY a valid JSON object with a 6-pillar analysis.\n\n"
-        "REQUIRED JSON STRUCTURE:\n"
-        "{\n"
-        '  "company_overview": "Brief factual description of the company (1-2 sentences)",\n'
-        '  "industry_competition": "Industry landscape and competitive positioning (max 80 words)",\n'
-        '  "product_sales": "Product pipeline, revenue drivers, recent sales trends (max 80 words)",\n'
-        '  "fundamentals": "Key financial metrics: P/E, revenue growth, margins (max 80 words)",\n'
-        '  "reputation_papers": "Recent analyst coverage, research notes, market sentiment (max 80 words)",\n'
-        '  "technical_analysis": "Recent price action, volume trends, key levels (max 80 words)",\n'
-        '  "synthesis": "Overall hypothesis for why this investor may have taken this action (max 100 words)",\n'
-        '  "evidence": [{"id": "E1", "url": "https://...", "quote": "short snippet"}]\n'
-        "}\n\n"
-        "CONSTRAINTS:\n"
-        "1. Frame ALL analysis as HYPOTHETICAL — you do NOT know the investor's actual reasoning.\n"
-        "2. NEVER recommend buying or selling. NEVER predict future prices.\n"
-        "3. Use Google Search to ground claims with real data where possible.\n"
-        "4. Evidence array should contain sources found via search.\n"
-        "5. Keep the response factual and concise."
-    )
-
     query = (
         f"Analyze why {investor_name} {change_type} their position in "
         f"{ticker} ({company_name}).\n\n"
         f"Context from public filings:\n{activity_summary}"
     )
 
-    # Call core Gemini function (async mode)
+    # Call core Gemini function (async mode) using shared system instruction
     response_text = await call_gemini_6pillar(
         query=query,
-        system_instruction=system_instruction,
+        system_instruction=SYSTEM_INSTRUCTION,
         is_async=True
     )
 
@@ -303,6 +281,32 @@ def to_company_rationale_response(
 
 
 # ---------------------------------------------------------------------------
+# Shared system instruction for consistency
+# ---------------------------------------------------------------------------
+
+SYSTEM_INSTRUCTION = (
+    "You are an expert Institutional Investment Strategist. "
+    "Return ONLY a valid JSON object with a 6-pillar analysis.\n\n"
+    "REQUIRED JSON STRUCTURE:\n"
+    "{\n"
+    '  "company_overview": "Brief factual description of the company (1-2 sentences)",\n'
+    '  "industry_competition": "Industry landscape and competitive positioning (max 80 words)",\n'
+    '  "product_sales": "Product pipeline, revenue drivers, recent sales trends (max 80 words)",\n'
+    '  "fundamentals": "Key financial metrics: P/E, revenue growth, margins (max 80 words)",\n'
+    '  "reputation_papers": "Recent analyst coverage, research notes, market sentiment (max 80 words)",\n'
+    '  "technical_analysis": "Recent price action, volume trends, key levels (max 80 words)",\n'
+    '  "synthesis": "Overall hypothesis for why this investor may have taken this action (max 100 words)",\n'
+    '  "evidence": [{"id": "E1", "url": "https://...", "quote": "short snippet"}]\n'
+    "}\n\n"
+    "CONSTRAINTS:\n"
+    "1. Frame ALL analysis as HYPOTHETICAL — you do NOT know the investor's actual reasoning.\n"
+    "2. NEVER recommend buying or selling. NEVER predict future prices.\n"
+    "3. Use Google Search to ground claims with real data where possible.\n"
+    "4. Evidence array should contain sources found via search.\n"
+    "5. Keep the response factual and concise."
+)
+
+# ---------------------------------------------------------------------------
 # Sync reasoning demo for /api/ai/reasoning-demo endpoint
 # ---------------------------------------------------------------------------
 
@@ -316,7 +320,7 @@ def run_reasoning_demo(
     """
     Synchronous endpoint for 6-pillar reasoning demo.
     
-    This function demonstrates Gemini 3's reasoning capabilities in a
+    This function demonstrates Gemini's reasoning capabilities in a
     blocking manner (suitable for demo/testing). For production use,
     prefer the async version via /api/ai/company-rationale.
     
@@ -335,54 +339,22 @@ def run_reasoning_demo(
     Returns:
         dict: AICompanyRationaleResponse-compatible response
     """
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        raise RuntimeError("GEMINI_API_KEY is not set.")
-
-    client = genai.Client(api_key=api_key)
-
-    system_instruction = (
-        "You are an expert Institutional Investment Strategist. "
-        "Return ONLY a valid JSON object with a 6-pillar analysis.\n\n"
-        "REQUIRED JSON STRUCTURE:\n"
-        "{\n"
-        '  "company_overview": "Brief factual description of the company (1-2 sentences)",\n'
-        '  "industry_competition": "Industry landscape and competitive positioning (max 80 words)",\n'
-        '  "product_sales": "Product pipeline, revenue drivers, recent sales trends (max 80 words)",\n'
-        '  "fundamentals": "Key financial metrics: P/E, revenue growth, margins (max 80 words)",\n'
-        '  "reputation_papers": "Recent analyst coverage, research notes, market sentiment (max 80 words)",\n'
-        '  "technical_analysis": "Recent price action, volume trends, key levels (max 80 words)",\n'
-        '  "synthesis": "Overall hypothesis for why this investor may have taken this action (max 100 words)",\n'
-        '  "evidence": [{"id": "E1", "url": "https://...", "quote": "short snippet"}]\n'
-        "}\n\n"
-        "CONSTRAINTS:\n"
-        "1. Frame ALL analysis as HYPOTHETICAL — you do NOT know the investor's actual reasoning.\n"
-        "2. NEVER recommend buying or selling. NEVER predict future prices.\n"
-        "3. Use Google Search to ground claims with real data where possible.\n"
-        "4. Evidence array should contain sources found via search.\n"
-        "5. Keep the response factual and concise."
-    )
-
     query = (
         f"Analyze why {investor_name} {change_type} their position in "
         f"{ticker} ({company_name}).\n\n"
         f"Context from public filings:\n{activity_summary}"
     )
 
-    # Sync call (blocking)
-    response = client.models.generate_content(
-        model="gemini-3-flash-preview",
-        contents=query,
-        config=types.GenerateContentConfig(
-            system_instruction=system_instruction,
-            tools=[types.Tool(google_search=types.GoogleSearch())],
-            response_mime_type="application/json",
-            max_output_tokens=6000,
-            temperature=0.2,
-        ),
+    # Use the shared call_gemini_6pillar function with sync mode
+    import asyncio
+    response_text = asyncio.run(
+        call_gemini_6pillar(
+            query=query,
+            system_instruction=SYSTEM_INSTRUCTION,
+            is_async=False  # Sync mode for blocking call
+        )
     )
 
-    response_text = response.text
     logger.info(f"Gemini reasoning demo output for {ticker}: {response_text[:200]}...")
 
     cleaned = clean_json_text(response_text)

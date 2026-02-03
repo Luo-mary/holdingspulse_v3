@@ -12,6 +12,7 @@ GEMINI 3 HACKATHON:
 """
 import json
 import logging
+import os
 from datetime import date, timedelta
 from uuid import UUID
 from typing import Optional
@@ -248,9 +249,7 @@ async def generate_company_rationale_report(
         f"{investor.name} has a disclosed position in {resolved_ticker}."
     )
 
-    # --- Primary: Gemini 3 Flash with Google Search grounding ---
-    import os
-    import logging
+    # --- Primary: Gemini with 6-pillar analysis ---
     _logger = logging.getLogger(__name__)
 
     rationale_dict: dict | None = None
