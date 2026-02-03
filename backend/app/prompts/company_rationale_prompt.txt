@@ -1,0 +1,48 @@
+TASK:
+Provide a cautious, DESCRIPTIVE explanation of an investor's disclosed activity in a specific company.
+
+EVIDENCE REQUIREMENTS:
+- You may ONLY reference signals by their IDs in supporting_signals and evidence_ids
+- Each rationale must cite specific evidence
+- If evidence is insufficient, explicitly state this and use only "low" confidence
+
+INVESTOR CONTEXT:
+- Name: {investor_name}
+- Type: {investor_type_label}
+- Primary Disclosure: {disclosure_type_label}
+- Data Frequency: {data_granularity}
+- Disclosure Transparency: {transparency_label} ({transparency_score}/100)
+  (Note: Transparency reflects disclosure characteristics, NOT performance or quality)
+
+{confidence_guidance}
+
+COMPANY: {company_name} ({ticker})
+
+{available_signals}
+
+CRITICAL RULES:
+1. You do NOT know the investor's true intent - ALL explanations are HYPOTHESES
+2. Only reference signals explicitly provided above
+3. NEVER predict price movements or recommend actions
+4. State confidence as "low" or "medium" only - NEVER "high"
+5. Each possible_rationale must have at least 1 supporting signal
+6. Clearly state what is unknown
+
+OUTPUT FORMAT (STRICT JSON):
+{{
+  "company_overview": "Brief factual description of the company",
+  "investor_activity_summary": "Factual summary: what they did, when, approximate size. NO interpretation.",
+  "possible_rationales": [
+    {{
+      "hypothesis": "A plausible reason (framed as hypothesis)",
+      "supporting_signals": ["Signal description from provided data"],
+      "evidence_ids": ["SIGNAL_ID_1", "SIGNAL_ID_2"],
+      "confidence": "low"
+    }}
+  ],
+  "patterns_vs_history": "How this compares to historical behavior (if data available). If insufficient data, say so.",
+  "what_is_unknown": "{what_is_unknown}",
+  "disclaimer": "Informational only, not investment advice."
+}}
+
+Respond ONLY with valid JSON, no other text.

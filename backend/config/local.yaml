@@ -1,0 +1,82 @@
+# =============================================================================
+# Local Development Configuration
+# =============================================================================
+# This configuration is used for local development environments
+
+environment: local
+
+# Application Settings
+app:
+  name: HoldingsPulse
+  debug: true
+  log_level: DEBUG
+  cors_origins:
+    - http://localhost:3000
+    - http://localhost:8000
+
+# URLs
+urls:
+  app_url: http://localhost:3000
+  api_url: http://localhost:8000
+
+# Database
+database:
+  host: localhost
+  port: 5432
+  name: holdingspulse
+  user: postgres
+  password: postgres
+  pool_size: 5
+  max_overflow: 10
+  echo_sql: true
+
+# Redis
+redis:
+  host: localhost
+  port: 6379
+  db: 0
+  password: null
+  max_connections: 10
+
+# JWT Authentication
+jwt:
+  algorithm: HS256
+  access_token_expire_minutes: 30
+  refresh_token_expire_days: 7
+  # Secret loaded from environment: JWT_SECRET_KEY
+
+# Rate Limiting
+rate_limit:
+  enabled: true
+  requests_per_minute: 100
+  burst_size: 20
+
+# Email (SendGrid)
+email:
+  enabled: false
+  from_email: noreply@holdingspulse.com
+  # API key loaded from environment: SENDGRID_API_KEY
+
+# Payment (Stripe)
+stripe:
+  enabled: false
+  # Keys loaded from environment variables
+
+# Market Data APIs
+market_data:
+  alpha_vantage:
+    enabled: false
+    rate_limit_per_minute: 5
+  polygon:
+    enabled: false
+    rate_limit_per_minute: 5
+  finnhub:
+    enabled: false
+    rate_limit_per_minute: 60
+
+# Celery
+celery:
+  broker_url: redis://localhost:6379/0
+  result_backend: redis://localhost:6379/0
+  task_always_eager: false
+  task_eager_propagates: true
