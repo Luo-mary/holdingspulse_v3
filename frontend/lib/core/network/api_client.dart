@@ -38,14 +38,16 @@ class ApiClient {
       },
       onError: (error, handler) async {
         // Handle 401 - refresh token
-        if (error.response?.statusCode == 401) {
+        // Skip refresh for the refresh endpoint itself to avoid infinite loop
+        if (error.response?.statusCode == 401 &&
+            !error.requestOptions.path.contains('/auth/refresh')) {
           final refreshToken = await _storage.read(key: 'refresh_token');
           if (refreshToken != null) {
             try {
               final response = await _dio.post('/api/auth/refresh', data: {
                 'refresh_token': refreshToken,
               });
-              
+
               if (response.statusCode == 200) {
                 await _storage.write(
                   key: 'access_token',
@@ -55,7 +57,7 @@ class ApiClient {
                   key: 'refresh_token',
                   value: response.data['refresh_token'],
                 );
-                
+
                 // Retry the original request
                 final opts = error.requestOptions;
                 opts.headers['Authorization'] =

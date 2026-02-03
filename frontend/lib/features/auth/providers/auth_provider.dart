@@ -40,26 +40,28 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> _checkAuthStatus() async {
-    state = state.copyWith(isLoading: true);
-    
     final hasToken = await _apiClient.hasValidToken();
-    if (hasToken) {
-      try {
-        final response = await _apiClient.getCurrentUser();
-        if (response.statusCode == 200) {
-          final user = UserModel.fromJson(response.data);
-          state = state.copyWith(
-            isAuthenticated: true,
-            isLoading: false,
-            user: user,
-          );
-          return;
-        }
-      } catch (e) {
-        await _apiClient.clearTokens();
-      }
+    if (!hasToken) {
+      state = state.copyWith(isAuthenticated: false, isLoading: false);
+      return;
     }
-    
+
+    state = state.copyWith(isLoading: true);
+    try {
+      final response = await _apiClient.getCurrentUser();
+      if (response.statusCode == 200) {
+        final user = UserModel.fromJson(response.data);
+        state = state.copyWith(
+          isAuthenticated: true,
+          isLoading: false,
+          user: user,
+        );
+        return;
+      }
+    } catch (e) {
+      await _apiClient.clearTokens();
+    }
+
     state = state.copyWith(isAuthenticated: false, isLoading: false);
   }
 

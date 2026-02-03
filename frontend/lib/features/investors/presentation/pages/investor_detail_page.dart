@@ -34,9 +34,8 @@ class InvestorDetailPage extends ConsumerStatefulWidget {
 class _InvestorDetailPageState extends ConsumerState<InvestorDetailPage> {
   // Expand/collapse state for top-level sections
   final Map<int, bool> _expandedSections = {
-    1: true, // Executive Summary - expanded
+    1: true, // Executive Summary / Portfolio Overview - expanded
     2: true, // Holdings Changes - expanded
-    3: false, // Holdings Snapshot - collapsed
     4: false, // Report - collapsed
   };
 
@@ -62,17 +61,7 @@ class _InvestorDetailPageState extends ConsumerState<InvestorDetailPage> {
   @override
   void initState() {
     super.initState();
-    // Auto-expand Holdings Snapshot on desktop
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        final isDesktop = MediaQuery.of(context).size.width >= 1024;
-        if (isDesktop) {
-          setState(() {
-            _expandedSections[3] = true;
-          });
-        }
-      }
-    });
+    // No-op: Holdings Snapshot is now embedded inside Portfolio Overview
   }
 
   @override
@@ -118,13 +107,6 @@ class _InvestorDetailPageState extends ConsumerState<InvestorDetailPage> {
                   isLoading: isChangesLoading,
                   flippedStockCards: _flippedStockCards,
                   onToggleStockFlip: _toggleStockFlip,
-                ),
-
-                // Section 3: Holdings Snapshot
-                _HoldingsSnapshotSection(
-                  investorId: widget.investorId,
-                  isExpanded: _expandedSections[3]!,
-                  onToggle: () => _toggleSection(3),
                 ),
 
                 // Section 4: Report
@@ -360,7 +342,7 @@ class _StatBox extends StatelessWidget {
 // SECTION 1: EXECUTIVE AI SUMMARY
 // ============================================================================
 
-class _ExecutiveSummarySection extends ConsumerWidget {
+class _ExecutiveSummarySection extends ConsumerStatefulWidget {
   final String investorId;
   final bool isExpanded;
   final VoidCallback onToggle;
@@ -372,14 +354,24 @@ class _ExecutiveSummarySection extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final overviewAsync = ref.watch(portfolioOverviewProvider(investorId));
+  ConsumerState<_ExecutiveSummarySection> createState() =>
+      _ExecutiveSummarySectionState();
+}
+
+class _ExecutiveSummarySectionState
+    extends ConsumerState<_ExecutiveSummarySection> {
+  bool _holdingsExpanded = false;
+  bool _showAllHoldings = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final overviewAsync = ref.watch(portfolioOverviewProvider(widget.investorId));
 
     return _ExpandableSection(
       title: 'Portfolio Overview',
       icon: Icons.pie_chart_outline,
-      isExpanded: isExpanded,
-      onToggle: onToggle,
+      isExpanded: widget.isExpanded,
+      onToggle: widget.onToggle,
       subtitle: 'Sector breakdown & recent activity',
       child: overviewAsync.when(
         loading: () => const Center(
@@ -520,6 +512,10 @@ class _ExecutiveSummarySection extends ConsumerWidget {
             ),
           ),
 
+        // Holdings Snapshot (collapsible sub-section)
+        const SizedBox(height: 16),
+        _buildHoldingsSnapshot(),
+
         // Disclaimer
         const SizedBox(height: 12),
         Text(
@@ -530,6 +526,163 @@ class _ExecutiveSummarySection extends ConsumerWidget {
             fontStyle: FontStyle.italic,
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _buildHoldingsSnapshot() {
+    final holdingsAsync =
+        ref.watch(investorHoldingsProvider(widget.investorId));
+    final holdings = holdingsAsync.valueOrNull ?? [];
+    final isLoading = holdingsAsync.isLoading;
+    final displayCount = _showAllHoldings ? holdings.length : 10;
+    final displayHoldings = holdings.take(displayCount).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Tappable header
+        InkWell(
+          onTap: () => setState(() => _holdingsExpanded = !_holdingsExpanded),
+          borderRadius: BorderRadius.circular(6),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                Icon(
+                  _holdingsExpanded
+                      ? Icons.expand_less
+                      : Icons.expand_more,
+                  color: AppColors.textSecondary,
+                  size: 20,
+                ),
+                const SizedBox(width: 4),
+                const Text(
+                  'Holdings Snapshot',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (holdings.isNotEmpty)
+                  Text(
+                    '${holdings.length} positions',
+                    style: const TextStyle(
+                      color: AppColors.textTertiary,
+                      fontSize: 11,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        // Collapsible content
+        if (_holdingsExpanded) ...[
+          const SizedBox(height: 8),
+          if (isLoading)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+          else if (holdings.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(
+                child: Text(
+                  'No holdings data available',
+                  style: TextStyle(
+                    color: AppColors.textTertiary,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            )
+          else ...[
+            // Table header
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.backgroundAlt,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: const Row(
+                children: [
+                  SizedBox(
+                    width: 24,
+                    child: Text('#',
+                      style: TextStyle(
+                        color: AppColors.textTertiary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text('Ticker',
+                      style: TextStyle(
+                        color: AppColors.textTertiary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 60,
+                    child: Text('Weight',
+                      style: TextStyle(
+                        color: AppColors.textTertiary,
+                        fontSize: 11,
+                      ),
+                      textAlign: TextAlign.right,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 70,
+                    child: Text('Value',
+                      style: TextStyle(
+                        color: AppColors.textTertiary,
+                        fontSize: 11,
+                      ),
+                      textAlign: TextAlign.right,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            // Holdings rows
+            ...List.generate(displayHoldings.length, (index) {
+              final h = displayHoldings[index];
+              return _HoldingRow(
+                rank: index + 1,
+                ticker: h.ticker,
+                name: h.companyName,
+                weight: h.weightPercent,
+                value: h.marketValue,
+              );
+            }),
+            if (holdings.length > 10) ...[
+              const SizedBox(height: 12),
+              Center(
+                child: TextButton(
+                  onPressed: () =>
+                      setState(() => _showAllHoldings = !_showAllHoldings),
+                  child: Text(
+                    _showAllHoldings
+                        ? 'Show top 10'
+                        : 'View all ${holdings.length} holdings',
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ],
       ],
     );
   }
@@ -680,7 +833,7 @@ class _ChangeBadge extends StatelessWidget {
 // SECTION 2: HOLDINGS CHANGES (Redesigned with per-stock cards)
 // ============================================================================
 
-class _HoldingsChangesSection extends StatelessWidget {
+class _HoldingsChangesSection extends StatefulWidget {
   final String investorId;
   final bool isExpanded;
   final VoidCallback onToggle;
@@ -700,12 +853,49 @@ class _HoldingsChangesSection extends StatelessWidget {
   });
 
   @override
+  State<_HoldingsChangesSection> createState() =>
+      _HoldingsChangesSectionState();
+}
+
+class _HoldingsChangesSectionState extends State<_HoldingsChangesSection> {
+  bool _showRest = false;
+
+  /// Parse absolute numeric value from formatted shares string like "+3,883,145"
+  static int _parseAbsShares(String formatted) {
+    final cleaned = formatted.replaceAll(RegExp(r'[,+\s]'), '');
+    return (int.tryParse(cleaned) ?? 0).abs();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    // Split into buys and sells, sorted by absolute share delta (biggest first)
+    final buys = widget.stockChanges
+        .where((c) => c.changeType == 'NEW' || c.changeType == 'ADDED')
+        .toList()
+      ..sort((a, b) =>
+          _parseAbsShares(b.sharesDelta).compareTo(_parseAbsShares(a.sharesDelta)));
+
+    final sells = widget.stockChanges
+        .where((c) => c.changeType == 'REDUCED' || c.changeType == 'SOLD_OUT')
+        .toList()
+      ..sort((a, b) =>
+          _parseAbsShares(b.sharesDelta).compareTo(_parseAbsShares(a.sharesDelta)));
+
+    final topBuys = buys.take(5).toList();
+    final topSells = sells.take(5).toList();
+
+    // Remaining items (buys after top 5 + sells after top 5), sorted by abs delta
+    final restBuys = buys.skip(5).toList();
+    final restSells = sells.skip(5).toList();
+    final rest = [...restBuys, ...restSells]
+      ..sort((a, b) =>
+          _parseAbsShares(b.sharesDelta).compareTo(_parseAbsShares(a.sharesDelta)));
+
     return _ExpandableSection(
       title: 'Holdings Changes',
       icon: Icons.swap_vert,
-      isExpanded: isExpanded,
-      onToggle: onToggle,
+      isExpanded: widget.isExpanded,
+      onToggle: widget.onToggle,
       subtitle: 'Last 30 days',
       trailing: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -714,7 +904,7 @@ class _HoldingsChangesSection extends StatelessWidget {
           borderRadius: BorderRadius.circular(4),
         ),
         child: Text(
-          '${stockChanges.length} changes',
+          '${widget.stockChanges.length} changes',
           style: const TextStyle(
             color: AppColors.primary,
             fontSize: 11,
@@ -722,14 +912,14 @@ class _HoldingsChangesSection extends StatelessWidget {
           ),
         ),
       ),
-      child: isLoading
+      child: widget.isLoading
           ? const Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
             )
-          : stockChanges.isEmpty
+          : widget.stockChanges.isEmpty
               ? const Padding(
                   padding: EdgeInsets.all(24),
                   child: Center(
@@ -743,14 +933,100 @@ class _HoldingsChangesSection extends StatelessWidget {
                   ),
                 )
               : Column(
-                  children: stockChanges
-                      .map((item) => _StockChangeCard(
-                            investorId: investorId,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Top Buys
+                    if (topBuys.isNotEmpty) ...[
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          'Top Buys',
+                          style: TextStyle(
+                            color: AppColors.success,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      ...topBuys.map((item) => _StockChangeCard(
+                            investorId: widget.investorId,
                             item: item,
-                            isFlipped: flippedStockCards.contains(item.ticker),
-                            onToggleFlip: () => onToggleStockFlip(item.ticker),
-                          ))
-                      .toList(),
+                            isFlipped:
+                                widget.flippedStockCards.contains(item.ticker),
+                            onToggleFlip: () =>
+                                widget.onToggleStockFlip(item.ticker),
+                          )),
+                      const SizedBox(height: 12),
+                    ],
+
+                    // Top Sells
+                    if (topSells.isNotEmpty) ...[
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          'Top Sells',
+                          style: TextStyle(
+                            color: AppColors.error,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      ...topSells.map((item) => _StockChangeCard(
+                            investorId: widget.investorId,
+                            item: item,
+                            isFlipped:
+                                widget.flippedStockCards.contains(item.ticker),
+                            onToggleFlip: () =>
+                                widget.onToggleStockFlip(item.ticker),
+                          )),
+                    ],
+
+                    // Remaining changes (folded)
+                    if (rest.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      InkWell(
+                        onTap: () =>
+                            setState(() => _showRest = !_showRest),
+                        borderRadius: BorderRadius.circular(6),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                _showRest
+                                    ? Icons.expand_less
+                                    : Icons.expand_more,
+                                color: AppColors.textSecondary,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                _showRest
+                                    ? 'Hide ${rest.length} more changes'
+                                    : 'Show ${rest.length} more changes',
+                                style: const TextStyle(
+                                  color: AppColors.textSecondary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_showRest)
+                        ...rest.map((item) => _StockChangeCard(
+                              investorId: widget.investorId,
+                              item: item,
+                              isFlipped: widget.flippedStockCards
+                                  .contains(item.ticker),
+                              onToggleFlip: () =>
+                                  widget.onToggleStockFlip(item.ticker),
+                            )),
+                    ],
+                  ],
                 ),
     );
   }
@@ -946,6 +1222,12 @@ class _StockChangeCardFront extends ConsumerWidget {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(width: 6),
+            const Icon(
+              Icons.chevron_right,
+              color: AppColors.textTertiary,
+              size: 16,
             ),
           ],
         ),
@@ -1355,143 +1637,6 @@ class _ChangeTypeBadge extends StatelessWidget {
           fontWeight: FontWeight.w700,
         ),
       ),
-    );
-  }
-}
-
-// ============================================================================
-// SECTION 3: HOLDINGS SNAPSHOT
-// ============================================================================
-
-class _HoldingsSnapshotSection extends ConsumerStatefulWidget {
-  final String investorId;
-  final bool isExpanded;
-  final VoidCallback onToggle;
-
-  const _HoldingsSnapshotSection({
-    required this.investorId,
-    required this.isExpanded,
-    required this.onToggle,
-  });
-
-  @override
-  ConsumerState<_HoldingsSnapshotSection> createState() =>
-      _HoldingsSnapshotSectionState();
-}
-
-class _HoldingsSnapshotSectionState
-    extends ConsumerState<_HoldingsSnapshotSection> {
-  bool _showAll = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final holdingsAsync =
-        ref.watch(investorHoldingsProvider(widget.investorId));
-    final holdings = holdingsAsync.valueOrNull ?? [];
-    final isLoading = holdingsAsync.isLoading;
-    final displayCount = _showAll ? holdings.length : 10;
-    final displayHoldings = holdings.take(displayCount).toList();
-
-    return _ExpandableSection(
-      title: 'Holdings Snapshot',
-      icon: Icons.pie_chart_outline,
-      isExpanded: widget.isExpanded,
-      onToggle: widget.onToggle,
-      subtitle: holdings.isEmpty
-          ? 'No data'
-          : 'Top ${displayHoldings.length} of ${holdings.length} positions',
-      child: isLoading
-          ? const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            )
-          : holdings.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(
-                    child: Text(
-                      'No holdings data available',
-                      style: TextStyle(
-                        color: AppColors.textTertiary,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                )
-              : Column(
-                  children: [
-                    // Table header
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: AppColors.backgroundAlt,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Row(
-                        children: [
-                          SizedBox(
-                              width: 24,
-                              child: Text('#',
-                                  style: TextStyle(
-                                      color: AppColors.textTertiary,
-                                      fontSize: 11))),
-                          Expanded(
-                              child: Text('Ticker',
-                                  style: TextStyle(
-                                      color: AppColors.textTertiary,
-                                      fontSize: 11))),
-                          SizedBox(
-                              width: 60,
-                              child: Text('Weight',
-                                  style: TextStyle(
-                                      color: AppColors.textTertiary,
-                                      fontSize: 11),
-                                  textAlign: TextAlign.right)),
-                          SizedBox(
-                              width: 70,
-                              child: Text('Value',
-                                  style: TextStyle(
-                                      color: AppColors.textTertiary,
-                                      fontSize: 11),
-                                  textAlign: TextAlign.right)),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    // Holdings rows
-                    ...List.generate(displayHoldings.length, (index) {
-                      final h = displayHoldings[index];
-                      return _HoldingRow(
-                        rank: index + 1,
-                        ticker: h.ticker,
-                        name: h.companyName,
-                        weight: h.weightPercent,
-                        value: h.marketValue,
-                      );
-                    }),
-                    if (holdings.length > 10) ...[
-                      const SizedBox(height: 12),
-                      Center(
-                        child: TextButton(
-                          onPressed: () =>
-                              setState(() => _showAll = !_showAll),
-                          child: Text(
-                            _showAll
-                                ? 'Show top 10'
-                                : 'View all ${holdings.length} holdings',
-                            style: const TextStyle(
-                              color: AppColors.primary,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
     );
   }
 }

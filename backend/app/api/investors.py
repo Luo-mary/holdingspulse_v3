@@ -723,7 +723,19 @@ async def get_portfolio_overview(
     )
     changes = changes_result.scalars().all()
 
-    changes_summary = _summarize_changes(changes)
+    # Fallback: if no changes in the selected period, show the most recent ones
+    fallback = False
+    if not changes:
+        fallback_result = await db.execute(
+            select(HoldingsChange)
+            .where(HoldingsChange.investor_id == investor_uuid)
+            .order_by(HoldingsChange.to_date.desc())
+            .limit(50)
+        )
+        changes = fallback_result.scalars().all()
+        fallback = True
+
+    changes_summary = _summarize_changes(changes, fallback=fallback)
 
     return {
         "snapshot_date": snapshot_date,
@@ -1022,7 +1034,7 @@ def _compute_sector_breakdown(
     return results
 
 
-def _summarize_changes(changes: list[HoldingsChange]) -> dict:
+def _summarize_changes(changes: list[HoldingsChange], *, fallback: bool = False) -> dict:
     """Summarize recent holdings changes into a compact overview."""
     if not changes:
         return {
@@ -1056,7 +1068,13 @@ def _summarize_changes(changes: list[HoldingsChange]) -> dict:
         tickers = ", ".join(s["ticker"] for s in sells[:5])
         parts.append(f"{len(sells)} sell{'s' if len(sells) != 1 else ''} ({tickers})")
 
-    summary_text = " and ".join(parts) + f" in the last 30 days." if parts else "No changes."
+    if fallback:
+        latest_date = max(c.to_date for c in changes if c.to_date)
+        suffix = f" as of last disclosure ({latest_date})."
+    else:
+        suffix = " in the last 30 days."
+
+    summary_text = " and ".join(parts) + suffix if parts else "No changes."
 
     return {
         "total": len(changes),
