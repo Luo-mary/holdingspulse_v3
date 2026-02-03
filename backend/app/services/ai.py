@@ -22,11 +22,10 @@ import json
 import logging
 import base64
 from typing import Optional
-import openai
-from anthropic import Anthropic
-import google.generativeai as genai
 from app.config import settings
 from app.prompts import load_prompt
+from app.services.ai_client import call_ai, gemini_model
+import google.generativeai as genai  # For GenerationConfig in multimodal calls
 from app.models.investor import (
     Investor,
     StrategyNote,
@@ -52,31 +51,6 @@ from app.schemas.report import (
 )
 
 logger = logging.getLogger(__name__)
-
-# Initialize clients
-if settings.openai_api_key:
-    openai_client = openai.AsyncOpenAI(api_key=settings.openai_api_key)
-else:
-    openai_client = None
-
-if settings.anthropic_api_key:
-    anthropic_client = Anthropic(api_key=settings.anthropic_api_key)
-else:
-    anthropic_client = None
-
-# Initialize Gemini 3 client
-if settings.gemini_api_key:
-    genai.configure(api_key=settings.gemini_api_key)
-    gemini_model = genai.GenerativeModel(
-        model_name=settings.gemini_model,
-        system_instruction=None,  # Set per-request for flexibility
-        generation_config=genai.GenerationConfig(
-            temperature=0.2,
-            max_output_tokens=2000,
-        ),
-    )
-else:
-    gemini_model = None
 
 
 # =============================================================================
@@ -533,7 +507,7 @@ async def generate_investor_summary(
     )
     
     # Call AI
-    response_text = await call_ai(prompt)
+    response_text = await call_ai(prompt, system_prompt=AI_SYSTEM_PROMPT)
     
     # Parse and validate response
     try:
@@ -670,7 +644,7 @@ async def generate_company_rationale(
     )
     
     # Call AI
-    response_text = await call_ai(prompt)
+    response_text = await call_ai(prompt, system_prompt=AI_SYSTEM_PROMPT)
     
     # Parse and validate response
     try:
@@ -720,72 +694,9 @@ async def generate_company_rationale(
         )
 
 
-def _strip_markdown_json(text: str) -> str:
-    """Strip markdown code block wrapping from AI responses."""
-    text = text.strip()
-    if text.startswith("```json"):
-        text = text[7:]
-    elif text.startswith("```"):
-        text = text[3:]
-    if text.endswith("```"):
-        text = text[:-3]
-    return text.strip()
 
 
-async def call_ai(prompt: str) -> str:
-    """
-    Call the configured AI provider with compliance-aware system prompt.
 
-    Supports Gemini 3 (primary), OpenAI, and Anthropic Claude.
-    Gemini 3 is the default for the Gemini 3 Hackathon submission.
-    """
-    if settings.ai_provider == "gemini" and gemini_model:
-        # Use Gemini 3 - Google's latest model with enhanced reasoning
-        combined_prompt = f"{AI_SYSTEM_PROMPT}\n\n---\n\n{prompt}"
-        response = await gemini_model.generate_content_async(
-            combined_prompt,
-            generation_config=genai.GenerationConfig(
-                temperature=0.2,
-                max_output_tokens=8000,
-            ),
-        )
-        return _strip_markdown_json(response.text)
-
-    elif settings.ai_provider == "openai" and openai_client:
-        response = await openai_client.chat.completions.create(
-            model=settings.ai_model,
-            messages=[
-                {"role": "system", "content": AI_SYSTEM_PROMPT},
-                {"role": "user", "content": prompt},
-            ],
-            temperature=0.2,
-            max_tokens=2000,
-        )
-        return response.choices[0].message.content
-
-    elif settings.ai_provider == "anthropic" and anthropic_client:
-        response = anthropic_client.messages.create(
-            model="claude-3-sonnet-20240229",
-            system=AI_SYSTEM_PROMPT,
-            max_tokens=2000,
-            messages=[
-                {"role": "user", "content": prompt},
-            ],
-        )
-        return response.content[0].text
-
-    else:
-        logger.warning("No AI API configured - returning mock response")
-        return json.dumps({
-            "headline": "Holdings Update Available",
-            "what_changed": ["Position changes detected - API not configured for detailed analysis"],
-            "top_buys": [],
-            "top_sells": [],
-            "observations": ["Data available for review"],
-            "interpretation_notes": [],
-            "limitations": "AI summary unavailable - API key not configured.",
-            "disclaimer": "This is not investment advice.",
-        })
 
 
 # =============================================================================
@@ -965,29 +876,11 @@ async def compare_holdings_visually(
             "disclaimer": "This is not investment advice.",
         }
 
-    comparison_prompt = f"""You are comparing two financial charts/visualizations.
-
-Context: {comparison_context or "Compare these two holdings visualizations"}
-
-STRICT RULES:
-1. ONLY describe observable DIFFERENCES - no predictions
-2. State uncertainty for any inferences
-3. NEVER recommend actions
-4. All interpretations are HYPOTHETICAL
-
-Analyze both images and respond in JSON format:
-{{
-  "chart1_summary": "Brief description of first chart",
-  "chart2_summary": "Brief description of second chart",
-  "key_differences": ["Difference 1", "Difference 2"],
-  "similarities": ["Similarity 1 if any"],
-  "notable_changes": ["Change 1", "Change 2"],
-  "comparison_confidence": "high/medium/low",
-  "limitations": "What cannot be determined from visual comparison",
-  "disclaimer": "Visual comparison is informational only, not investment advice."
-}}
-
-Respond ONLY with valid JSON."""
+    # Load comparison prompt template from external file
+    comparison_prompt_template = load_prompt("chart_comparison_prompt.txt")
+    comparison_prompt = comparison_prompt_template.format(
+        comparison_context=comparison_context or "Compare these two holdings visualizations"
+    )
 
     try:
         image1_part = {
@@ -1045,62 +938,24 @@ async def generate_deep_analysis_with_reasoning(
     disclosure_context = get_disclosure_context(investor)
     evidence_builder = build_evidence_for_summary(investor, changes, disclosure_context)
 
-    reasoning_prompt = f"""Perform a multi-step analysis of this investor's disclosed holdings changes.
-
-INVESTOR: {investor.name}
-TYPE: {disclosure_context.get("investor_type_label", "Investor")}
-DISCLOSURE: {disclosure_context.get("disclosure_type_label", "Public Disclosure")}
-TRANSPARENCY: {disclosure_context.get("transparency_label", "medium")}
-
-AVAILABLE EVIDENCE:
-{evidence_builder.get_signals_for_prompt()}
-
-ANALYSIS STEPS:
-1. First, categorize all changes by sector/theme
-2. Then, identify any apparent concentration or diversification patterns
-3. Next, look for potential thematic connections between positions
-4. Finally, synthesize observations into coherent patterns
-
-CRITICAL RULES:
-- Base ALL analysis on provided signals only
-- Mark all interpretations as HYPOTHETICAL
-- NEVER predict future actions or prices
-- NEVER recommend any actions
-- State confidence as "low" or "medium" only
-
-Respond in JSON format:
-{{
-  "sector_analysis": {{
-    "sectors_added": ["Sector 1: X positions"],
-    "sectors_reduced": ["Sector 2: Y positions"]
-  }},
-  "pattern_analysis": {{
-    "concentration_vs_diversification": "Description of pattern",
-    "size_patterns": "Any patterns in position sizing"
-  }},
-  "thematic_connections": [
-    {{"theme": "Theme name", "positions": ["Ticker1", "Ticker2"], "hypothesis": "Possible connection", "confidence": "low"}}
-  ],
-  "synthesis": "Overall coherent narrative of the changes",
-  "reasoning_steps": ["Step 1 observation", "Step 2 inference", "Step 3 synthesis"],
-  "unknowns": ["What we cannot know 1", "What we cannot know 2"],
-  "disclaimer": "This analysis is hypothetical and informational only, not investment advice."
-}}
-
-{"Show your reasoning step by step before the JSON output." if include_thinking else ""}
-Respond with valid JSON."""
+    # Load reasoning prompt template from external file
+    reasoning_prompt_template = load_prompt("reasoning_analysis_prompt.txt")
+    
+    # Format the template with actual values
+    thinking_instruction = "Show your reasoning step by step before the JSON output." if include_thinking else ""
+    
+    reasoning_prompt = reasoning_prompt_template.format(
+        investor_name=investor.name,
+        investor_type_label=disclosure_context.get("investor_type_label", "Investor"),
+        disclosure_type_label=disclosure_context.get("disclosure_type_label", "Public Disclosure"),
+        transparency_label=disclosure_context.get("transparency_label", "medium"),
+        signals=evidence_builder.get_signals_for_prompt(),
+        thinking_instruction=thinking_instruction,
+    )
 
     try:
-        response = await gemini_model.generate_content_async(
-            reasoning_prompt,
-            generation_config=genai.GenerationConfig(
-                temperature=0.3,  # Slightly higher for reasoning
-                max_output_tokens=3000,
-            ),
-        )
-
-        # Extract JSON from response (may include thinking text)
-        response_text = response.text
+        # Use call_ai for text-only reasoning analysis
+        response_text = await call_ai(reasoning_prompt)
         json_start = response_text.find("{")
         json_end = response_text.rfind("}") + 1
 
