@@ -21,7 +21,6 @@ import re
 from typing import Dict, List, Any
 
 import google.generativeai as genai
-from google.generativeai import types
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -127,35 +126,31 @@ async def call_gemini_6pillar(
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY is not set.")
 
-    client = genai.Client(api_key=api_key)
+    # Configure the API key
+    genai.configure(api_key=api_key)
+
+    # Create model with system instruction
+    # Note: google_search_retrieval is NOT compatible with JSON response mode
+    # Using gemini-2.0-flash without search grounding
+    model = genai.GenerativeModel(
+        model_name="models/gemini-2.0-flash",
+        system_instruction=system_instruction,
+        generation_config=genai.GenerationConfig(
+            response_mime_type="application/json",
+            max_output_tokens=6000,
+            temperature=0.2,
+        ),
+    )
 
     if is_async:
         # Run sync generate_content in thread pool for async context
         response = await asyncio.to_thread(
-            client.models.generate_content,
-            model="gemini-3-flash-preview",
-            contents=query,
-            config=types.GenerateContentConfig(
-                system_instruction=system_instruction,
-                tools=[types.Tool(google_search=types.GoogleSearch())],
-                response_mime_type="application/json",
-                max_output_tokens=6000,
-                temperature=0.2,
-            ),
+            model.generate_content,
+            query,
         )
     else:
         # Sync call (blocking)
-        response = client.models.generate_content(
-            model="gemini-3-flash-preview",
-            contents=query,
-            config=types.GenerateContentConfig(
-                system_instruction=system_instruction,
-                tools=[types.Tool(google_search=types.GoogleSearch())],
-                response_mime_type="application/json",
-                max_output_tokens=6000,
-                temperature=0.2,
-            ),
-        )
+        response = model.generate_content(query)
 
     return response.text
 
