@@ -98,16 +98,6 @@ class AIConfig(BaseModel):
     gemini_temperature: float = Field(default=0.2)
     gemini_max_tokens: int = Field(default=2000)
     
-    # OpenAI
-    openai_model: str = Field(default="gpt-4-turbo-preview")
-    openai_temperature: float = Field(default=0.2)
-    openai_max_tokens: int = Field(default=2000)
-    
-    # Anthropic
-    anthropic_model: str = Field(default="claude-3-sonnet-20240229")
-    anthropic_temperature: float = Field(default=0.2)
-    anthropic_max_tokens: int = Field(default=2000)
-    
     # Features
     multimodal_analysis: bool = Field(default=True)
     reasoning_engine: bool = Field(default=True)
@@ -148,8 +138,6 @@ class Settings(BaseSettings):
     )
     
     # External API Keys (loaded from environment)
-    openai_api_key: Optional[str] = None
-    anthropic_api_key: Optional[str] = None
     gemini_api_key: Optional[str] = None
     alpha_vantage_api_key: Optional[str] = None
     polygon_api_key: Optional[str] = None
@@ -228,12 +216,6 @@ class Settings(BaseSettings):
             gemini_model=get_nested_value(ai_config, "gemini.model", "gemini-2.0-flash"),
             gemini_temperature=get_nested_value(ai_config, "gemini.temperature", 0.2),
             gemini_max_tokens=get_nested_value(ai_config, "gemini.max_output_tokens", 2000),
-            openai_model=get_nested_value(ai_config, "openai.model", "gpt-4-turbo-preview"),
-            openai_temperature=get_nested_value(ai_config, "openai.temperature", 0.2),
-            openai_max_tokens=get_nested_value(ai_config, "openai.max_tokens", 2000),
-            anthropic_model=get_nested_value(ai_config, "anthropic.model", "claude-3-sonnet-20240229"),
-            anthropic_temperature=get_nested_value(ai_config, "anthropic.temperature", 0.2),
-            anthropic_max_tokens=get_nested_value(ai_config, "anthropic.max_tokens", 2000),
             multimodal_analysis=get_nested_value(ai_config, "features.multimodal_analysis", True),
             reasoning_engine=get_nested_value(ai_config, "features.reasoning_engine", True),
             evidence_tracking=get_nested_value(ai_config, "features.evidence_tracking", True),

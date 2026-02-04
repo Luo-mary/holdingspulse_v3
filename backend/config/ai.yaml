@@ -3,31 +3,18 @@
 # =============================================================================
 # This file contains AI provider settings and model configurations
 
-# Primary AI Provider
-# Options: gemini, openai, anthropic
+# AI Provider (Gemini only)
 provider: gemini
 
 # Model Selection
 default_model: gemini-2.0-flash
 
-# Provider-Specific Settings
+# Gemini Configuration
 gemini:
   model: gemini-2.0-flash
   temperature: 0.2
   max_output_tokens: 2000
   # API key loaded from environment variable: GEMINI_API_KEY
-
-openai:
-  model: gpt-4-turbo-preview
-  temperature: 0.2
-  max_tokens: 2000
-  # API key loaded from environment variable: OPENAI_API_KEY
-
-anthropic:
-  model: claude-3-sonnet-20240229
-  temperature: 0.2
-  max_tokens: 2000
-  # API key loaded from environment variable: ANTHROPIC_API_KEY
 
 # AI Feature Flags
 features:
@@ -48,3 +35,4 @@ prompts:
   directory: app/prompts
   cache_enabled: true
   validation_enabled: true
+
