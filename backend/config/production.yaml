@@ -1,0 +1,137 @@
+# =============================================================================
+# Production Environment Configuration
+# =============================================================================
+# This configuration is used for production deployment in GCP
+
+environment: production
+
+# Application Settings
+app:
+  name: HoldingsPulse
+  debug: false
+  log_level: WARNING
+  cors_origins:
+    - https://holdingspulse.com
+    - https://www.holdingspulse.com
+    - https://api.holdingspulse.com
+
+# URLs
+urls:
+  app_url: https://holdingspulse.com
+  api_url: https://api.holdingspulse.com
+
+# Database (Cloud SQL)
+database:
+  # Connection via Unix socket for Cloud SQL
+  host: /cloudsql/PROJECT_ID:REGION:INSTANCE_NAME
+  port: 5432
+  name: holdingspulse_prod
+  user: holdingspulse_user
+  # Password loaded from Secret Manager
+  pool_size: 20
+  max_overflow: 40
+  echo_sql: false
+  pool_pre_ping: true
+  pool_recycle: 3600
+
+# Redis (Memorystore)
+redis:
+  host: REDIS_HOST  # From GCP Memorystore
+  port: 6379
+  db: 0
+  password: null
+  max_connections: 50
+  ssl: true
+  socket_keepalive: true
+
+# JWT Authentication
+jwt:
+  algorithm: HS256
+  access_token_expire_minutes: 15  # Shorter for production
+  refresh_token_expire_days: 7
+  # Secret loaded from Secret Manager
+
+# Rate Limiting
+rate_limit:
+  enabled: true
+  requests_per_minute: 60
+  burst_size: 10
+
+# Email (SendGrid)
+email:
+  enabled: true
+  from_email: noreply@holdingspulse.com
+  # API key loaded from Secret Manager
+
+# Payment (Stripe)
+stripe:
+  enabled: true
+  mode: live
+  # Keys loaded from Secret Manager
+
+# Market Data APIs
+market_data:
+  alpha_vantage:
+    enabled: true
+    rate_limit_per_minute: 5
+  polygon:
+    enabled: true
+    rate_limit_per_minute: 5
+  finnhub:
+    enabled: true
+    rate_limit_per_minute: 60
+
+# Celery
+celery:
+  broker_url: redis://REDIS_HOST:6379/0
+  result_backend: redis://REDIS_HOST:6379/0
+  task_always_eager: false
+  task_eager_propagates: false
+  worker_prefetch_multiplier: 4
+  worker_max_tasks_per_child: 1000
+
+# GCP Specific
+gcp:
+  project_id: PROJECT_ID
+  region: us-central1
+  service_account: holdingspulse-prod@PROJECT_ID.iam.gserviceaccount.com
+  
+  # Cloud SQL
+  cloud_sql:
+    instance_connection_name: PROJECT_ID:REGION:INSTANCE_NAME
+    high_availability: true
+  
+  # Secret Manager
+  secret_manager:
+    enabled: true
+    secrets:
+      - jwt_secret_key
+      - database_password
+      - gemini_api_key
+      - openai_api_key
+      - anthropic_api_key
+      - stripe_secret_key
+      - stripe_webhook_secret
+      - sendgrid_api_key
+      - alpha_vantage_api_key
+      - polygon_api_key
+      - finnhub_api_key
+  
+  # Cloud Storage
+  storage:
+    bucket_name: holdingspulse-prod-storage
+    location: us-central1
+  
+  # Cloud Logging
+  logging:
+    enabled: true
+    log_name: holdingspulse-prod
+    severity: WARNING
+  
+  # Cloud Monitoring
+  monitoring:
+    enabled: true
+    
+  # Cloud CDN
+  cdn:
+    enabled: true

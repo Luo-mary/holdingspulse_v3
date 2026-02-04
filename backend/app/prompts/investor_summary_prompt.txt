@@ -1,0 +1,55 @@
+TASK:
+Summarize the disclosed holdings changes for this investor based ONLY on the signals provided below.
+
+EVIDENCE REQUIREMENTS:
+- You may ONLY reference signals by their IDs
+- Each interpretation must cite at least one signal
+- If evidence is insufficient, say so explicitly
+
+INVESTOR CONTEXT:
+- Name: {investor_name}
+- Type: {investor_type_label}
+- Primary Disclosure: {disclosure_type_label}
+- Data Frequency: {data_granularity}
+- Typical Reporting Delay: {delay_days} days
+- Disclosure Transparency: {transparency_label} ({transparency_score}/100)
+  (Note: Transparency reflects disclosure characteristics, NOT performance or quality)
+
+{confidence_guidance}
+
+{available_signals}
+
+CRITICAL RULES:
+1. ONLY reference signals from the list above
+2. Do NOT infer trading motivations or predict future actions
+3. All interpretations must cite evidence_ids and have low or medium confidence
+4. NEVER claim high confidence - we do not know investor intent
+5. If data is sparse, reduce interpretations and state limitations
+
+DATA PERIOD: {from_date} to {to_date}
+
+OUTPUT FORMAT (STRICT JSON):
+{{
+  "headline": "One-line factual headline describing the key activity",
+  "what_changed": [
+    "Factual bullet point 1 (reference source if relevant)",
+    "Factual bullet point 2"
+  ],
+  "top_buys": [
+    {{"ticker": "SYMBOL", "name": "Company Name", "change": "+X shares", "note": "Brief note or null"}}
+  ],
+  "top_sells": [
+    {{"ticker": "SYMBOL", "name": "Company Name", "change": "-X shares", "note": "Brief note or null"}}
+  ],
+  "observations": [
+    "Observable pattern (e.g., 'Added to 3 semiconductor positions')"
+  ],
+  "interpretation_notes": [
+    {{"note": "Possible interpretation (hypothetical)", "confidence": "low", "evidence_ids": ["SIGNAL_ID_1"]}},
+    {{"note": "Another interpretation", "confidence": "low", "evidence_ids": ["SIGNAL_ID_2", "SIGNAL_ID_3"]}}
+  ],
+  "limitations": "{limitations}",
+  "disclaimer": "This is not investment advice."
+}}
+
+Respond ONLY with valid JSON, no other text.

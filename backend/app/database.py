@@ -4,17 +4,26 @@ from sqlalchemy.orm import declarative_base
 
 from app.config import settings
 
-# Convert sync URL to async
-database_url = settings.database_url.replace(
-    "postgresql://", "postgresql+asyncpg://"
-)
+# Build database URL from configuration
+db_config = settings.db
+if settings.database_url:
+    # Use DATABASE_URL environment variable if provided (for Docker override)
+    database_url = settings.database_url.replace(
+        "postgresql://", "postgresql+asyncpg://"
+    )
+else:
+    # Build from YAML configuration
+    database_url = (
+        f"postgresql+asyncpg://{db_config.user}:{db_config.password}"
+        f"@{db_config.host}:{db_config.port}/{db_config.name}"
+    )
 
 engine = create_async_engine(
     database_url,
-    echo=settings.debug,
+    echo=db_config.echo_sql,
     pool_pre_ping=True,
-    pool_size=10,
-    max_overflow=20,
+    pool_size=db_config.pool_size,
+    max_overflow=db_config.max_overflow,
 )
 
 AsyncSessionLocal = async_sessionmaker(

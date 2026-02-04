@@ -1,0 +1,38 @@
+# =============================================================================
+# AI Service Configuration
+# =============================================================================
+# This file contains AI provider settings and model configurations
+
+# AI Provider (Gemini only)
+provider: gemini
+
+# Model Selection
+default_model: gemini-2.0-flash
+
+# Gemini Configuration
+gemini:
+  model: gemini-2.0-flash
+  temperature: 0.2
+  max_output_tokens: 2000
+  # API key loaded from environment variable: GEMINI_API_KEY
+
+# AI Feature Flags
+features:
+  multimodal_analysis: true
+  reasoning_engine: true
+  evidence_tracking: true
+  compliance_validation: true
+
+# Rate Limiting for AI Calls
+rate_limits:
+  requests_per_minute: 60
+  max_concurrent_requests: 10
+  retry_attempts: 3
+  retry_delay_seconds: 2
+
+# Prompt Configuration
+prompts:
+  directory: app/prompts
+  cache_enabled: true
+  validation_enabled: true
+

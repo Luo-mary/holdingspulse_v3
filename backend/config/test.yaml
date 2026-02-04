@@ -1,0 +1,114 @@
+# =============================================================================
+# Test Environment Configuration
+# =============================================================================
+# This configuration is used for testing/staging in GCP
+
+environment: test
+
+# Application Settings
+app:
+  name: HoldingsPulse-Test
+  debug: true
+  log_level: INFO
+  cors_origins:
+    - https://test.holdingspulse.com
+    - https://test-api.holdingspulse.com
+
+# URLs
+urls:
+  app_url: https://test.holdingspulse.com
+  api_url: https://test-api.holdingspulse.com
+
+# Database (Cloud SQL)
+database:
+  # Connection via Unix socket for Cloud SQL
+  host: /cloudsql/PROJECT_ID:REGION:INSTANCE_NAME
+  port: 5432
+  name: holdingspulse_test
+  user: holdingspulse_user
+  # Password loaded from Secret Manager
+  pool_size: 10
+  max_overflow: 20
+  echo_sql: false
+
+# Redis (Memorystore)
+redis:
+  host: REDIS_HOST  # From GCP Memorystore
+  port: 6379
+  db: 0
+  password: null
+  max_connections: 20
+  ssl: true
+
+# JWT Authentication
+jwt:
+  algorithm: HS256
+  access_token_expire_minutes: 30
+  refresh_token_expire_days: 7
+  # Secret loaded from Secret Manager
+
+# Rate Limiting
+rate_limit:
+  enabled: true
+  requests_per_minute: 100
+  burst_size: 20
+
+# Email (SendGrid)
+email:
+  enabled: true
+  from_email: noreply-test@holdingspulse.com
+  # API key loaded from Secret Manager
+
+# Payment (Stripe)
+stripe:
+  enabled: true
+  mode: test
+  # Keys loaded from Secret Manager
+
+# Market Data APIs
+market_data:
+  alpha_vantage:
+    enabled: true
+    rate_limit_per_minute: 5
+  polygon:
+    enabled: true
+    rate_limit_per_minute: 5
+  finnhub:
+    enabled: true
+    rate_limit_per_minute: 60
+
+# Celery
+celery:
+  broker_url: redis://REDIS_HOST:6379/0
+  result_backend: redis://REDIS_HOST:6379/0
+  task_always_eager: false
+  task_eager_propagates: false
+
+# GCP Specific
+gcp:
+  project_id: PROJECT_ID
+  region: us-central1
+  service_account: holdingspulse-test@PROJECT_ID.iam.gserviceaccount.com
+  
+  # Cloud SQL
+  cloud_sql:
+    instance_connection_name: PROJECT_ID:REGION:INSTANCE_NAME
+  
+  # Secret Manager
+  secret_manager:
+    enabled: true
+    secrets:
+      - jwt_secret_key
+      - database_password
+      - gemini_api_key
+      - stripe_secret_key
+      - sendgrid_api_key
+  
+  # Cloud Storage
+  storage:
+    bucket_name: holdingspulse-test-storage
+  
+  # Cloud Logging
+  logging:
+    enabled: true
+    log_name: holdingspulse-test

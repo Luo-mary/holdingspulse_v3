@@ -22,10 +22,10 @@ import json
 import logging
 import base64
 from typing import Optional
-import openai
-from anthropic import Anthropic
-import google.generativeai as genai
 from app.config import settings
+from app.prompts import load_prompt
+from app.services.ai_client import call_ai, gemini_model
+import google.generativeai as genai  # For GenerationConfig in multimodal calls
 from app.models.investor import (
     Investor,
     StrategyNote,
@@ -52,54 +52,13 @@ from app.schemas.report import (
 
 logger = logging.getLogger(__name__)
 
-# Initialize clients
-if settings.openai_api_key:
-    openai_client = openai.AsyncOpenAI(api_key=settings.openai_api_key)
-else:
-    openai_client = None
-
-if settings.anthropic_api_key:
-    anthropic_client = Anthropic(api_key=settings.anthropic_api_key)
-else:
-    anthropic_client = None
-
-# Initialize Gemini 3 client
-if settings.gemini_api_key:
-    genai.configure(api_key=settings.gemini_api_key)
-    gemini_model = genai.GenerativeModel(
-        model_name=settings.gemini_model,
-        system_instruction=None,  # Set per-request for flexibility
-        generation_config=genai.GenerationConfig(
-            temperature=0.2,
-            max_output_tokens=2000,
-        ),
-    )
-else:
-    gemini_model = None
-
 
 # =============================================================================
-# GLOBAL AI SYSTEM PROMPT (Evidence-Aware)
+# GLOBAL AI SYSTEM PROMPT (Evidence-Aware) - Loaded from external file
 # =============================================================================
 
-AI_SYSTEM_PROMPT = """You are a financial information analyst with strict evidence requirements.
-
-You describe publicly disclosed investor holdings data.
-You do NOT provide investment advice or predictions.
-
-CRITICAL RULES:
-1. Base analysis STRICTLY on provided signals - reference them by ID
-2. Treat ALL explanations as HYPOTHETICAL
-3. State uncertainty clearly
-4. NEVER predict price movements
-5. NEVER recommend actions (buy/sell/hold)
-6. NEVER assume investor intent - we do NOT know why they traded
-7. Always include disclaimers
-8. Adapt your analysis to the disclosure type and transparency level
-9. When evidence is insufficient, explicitly state this
-10. ONLY reference signals explicitly provided - reject any temptation to infer external data
-
-Your outputs are for informational purposes only and do not constitute financial advice."""
+# Load system prompt from external file for better maintainability
+AI_SYSTEM_PROMPT = load_prompt("ai_system_prompt.txt")
 
 
 # =============================================================================
@@ -274,114 +233,13 @@ def get_limitations_for_disclosure(disclosure_context: dict) -> str:
 
 
 # =============================================================================
-# EVIDENCE-AWARE PROMPT TEMPLATES
+# EVIDENCE-AWARE PROMPT TEMPLATES - Loaded from external files
 # =============================================================================
 
-INVESTOR_SUMMARY_PROMPT_WITH_EVIDENCE = """TASK:
-Summarize the disclosed holdings changes for this investor based ONLY on the signals provided below.
+# Load prompt templates from external files for better maintainability
+INVESTOR_SUMMARY_PROMPT_WITH_EVIDENCE = load_prompt("investor_summary_prompt.txt")
 
-EVIDENCE REQUIREMENTS:
-- You may ONLY reference signals by their IDs
-- Each interpretation must cite at least one signal
-- If evidence is insufficient, say so explicitly
-
-INVESTOR CONTEXT:
-- Name: {investor_name}
-- Type: {investor_type_label}
-- Primary Disclosure: {disclosure_type_label}
-- Data Frequency: {data_granularity}
-- Typical Reporting Delay: {delay_days} days
-- Disclosure Transparency: {transparency_label} ({transparency_score}/100)
-  (Note: Transparency reflects disclosure characteristics, NOT performance or quality)
-
-{confidence_guidance}
-
-{available_signals}
-
-CRITICAL RULES:
-1. ONLY reference signals from the list above
-2. Do NOT infer trading motivations or predict future actions
-3. All interpretations must cite evidence_ids and have low or medium confidence
-4. NEVER claim high confidence - we do not know investor intent
-5. If data is sparse, reduce interpretations and state limitations
-
-DATA PERIOD: {from_date} to {to_date}
-
-OUTPUT FORMAT (STRICT JSON):
-{{
-  "headline": "One-line factual headline describing the key activity",
-  "what_changed": [
-    "Factual bullet point 1 (reference source if relevant)",
-    "Factual bullet point 2"
-  ],
-  "top_buys": [
-    {{"ticker": "SYMBOL", "name": "Company Name", "change": "+X shares", "note": "Brief note or null"}}
-  ],
-  "top_sells": [
-    {{"ticker": "SYMBOL", "name": "Company Name", "change": "-X shares", "note": "Brief note or null"}}
-  ],
-  "observations": [
-    "Observable pattern (e.g., 'Added to 3 semiconductor positions')"
-  ],
-  "interpretation_notes": [
-    {{"note": "Possible interpretation (hypothetical)", "confidence": "low", "evidence_ids": ["SIGNAL_ID_1"]}},
-    {{"note": "Another interpretation", "confidence": "low", "evidence_ids": ["SIGNAL_ID_2", "SIGNAL_ID_3"]}}
-  ],
-  "limitations": "{limitations}",
-  "disclaimer": "This is not investment advice."
-}}
-
-Respond ONLY with valid JSON, no other text."""
-
-
-COMPANY_RATIONALE_PROMPT_WITH_EVIDENCE = """TASK:
-Provide a cautious, DESCRIPTIVE explanation of an investor's disclosed activity in a specific company.
-
-EVIDENCE REQUIREMENTS:
-- You may ONLY reference signals by their IDs in supporting_signals and evidence_ids
-- Each rationale must cite specific evidence
-- If evidence is insufficient, explicitly state this and use only "low" confidence
-
-INVESTOR CONTEXT:
-- Name: {investor_name}
-- Type: {investor_type_label}
-- Primary Disclosure: {disclosure_type_label}
-- Data Frequency: {data_granularity}
-- Disclosure Transparency: {transparency_label} ({transparency_score}/100)
-  (Note: Transparency reflects disclosure characteristics, NOT performance or quality)
-
-{confidence_guidance}
-
-COMPANY: {company_name} ({ticker})
-
-{available_signals}
-
-CRITICAL RULES:
-1. You do NOT know the investor's true intent - ALL explanations are HYPOTHESES
-2. Only reference signals explicitly provided above
-3. NEVER predict price movements or recommend actions
-4. State confidence as "low" or "medium" only - NEVER "high"
-5. Each possible_rationale must have at least 1 supporting signal
-6. Clearly state what is unknown
-
-OUTPUT FORMAT (STRICT JSON):
-{{
-  "company_overview": "Brief factual description of the company",
-  "investor_activity_summary": "Factual summary: what they did, when, approximate size. NO interpretation.",
-  "possible_rationales": [
-    {{
-      "hypothesis": "A plausible reason (framed as hypothesis)",
-      "supporting_signals": ["Signal description from provided data"],
-      "evidence_ids": ["SIGNAL_ID_1", "SIGNAL_ID_2"],
-      "confidence": "low"
-    }}
-  ],
-  "patterns_vs_history": "How this compares to historical behavior (if data available). If insufficient data, say so.",
-  "what_is_unknown": "{what_is_unknown}",
-  "disclaimer": "Informational only, not investment advice."
-}}
-
-Respond ONLY with valid JSON, no other text."""
+COMPANY_RATIONALE_PROMPT_WITH_EVIDENCE = load_prompt("company_rationale_prompt.txt")
 
 
 # =============================================================================
@@ -649,7 +507,7 @@ async def generate_investor_summary(
     )
     
     # Call AI
-    response_text = await call_ai(prompt)
+    response_text = await call_ai(prompt, system_prompt=AI_SYSTEM_PROMPT)
     
     # Parse and validate response
     try:
@@ -786,7 +644,7 @@ async def generate_company_rationale(
     )
     
     # Call AI
-    response_text = await call_ai(prompt)
+    response_text = await call_ai(prompt, system_prompt=AI_SYSTEM_PROMPT)
     
     # Parse and validate response
     try:
@@ -836,121 +694,20 @@ async def generate_company_rationale(
         )
 
 
-def _strip_markdown_json(text: str) -> str:
-    """Strip markdown code block wrapping from AI responses."""
-    text = text.strip()
-    if text.startswith("```json"):
-        text = text[7:]
-    elif text.startswith("```"):
-        text = text[3:]
-    if text.endswith("```"):
-        text = text[:-3]
-    return text.strip()
 
 
-async def call_ai(prompt: str) -> str:
-    """
-    Call the configured AI provider with compliance-aware system prompt.
 
-    Supports Gemini 3 (primary), OpenAI, and Anthropic Claude.
-    Gemini 3 is the default for the Gemini 3 Hackathon submission.
-    """
-    if settings.ai_provider == "gemini" and gemini_model:
-        # Use Gemini 3 - Google's latest model with enhanced reasoning
-        combined_prompt = f"{AI_SYSTEM_PROMPT}\n\n---\n\n{prompt}"
-        response = await gemini_model.generate_content_async(
-            combined_prompt,
-            generation_config=genai.GenerationConfig(
-                temperature=0.2,
-                max_output_tokens=8000,
-            ),
-        )
-        return _strip_markdown_json(response.text)
-
-    elif settings.ai_provider == "openai" and openai_client:
-        response = await openai_client.chat.completions.create(
-            model=settings.ai_model,
-            messages=[
-                {"role": "system", "content": AI_SYSTEM_PROMPT},
-                {"role": "user", "content": prompt},
-            ],
-            temperature=0.2,
-            max_tokens=2000,
-        )
-        return response.choices[0].message.content
-
-    elif settings.ai_provider == "anthropic" and anthropic_client:
-        response = anthropic_client.messages.create(
-            model="claude-3-sonnet-20240229",
-            system=AI_SYSTEM_PROMPT,
-            max_tokens=2000,
-            messages=[
-                {"role": "user", "content": prompt},
-            ],
-        )
-        return response.content[0].text
-
-    else:
-        logger.warning("No AI API configured - returning mock response")
-        return json.dumps({
-            "headline": "Holdings Update Available",
-            "what_changed": ["Position changes detected - API not configured for detailed analysis"],
-            "top_buys": [],
-            "top_sells": [],
-            "observations": ["Data available for review"],
-            "interpretation_notes": [],
-            "limitations": "AI summary unavailable - API key not configured.",
-            "disclaimer": "This is not investment advice.",
-        })
 
 
 # =============================================================================
 # GEMINI 3 MULTIMODAL ANALYSIS (Hackathon Feature)
 # =============================================================================
 
-MULTIMODAL_CHART_PROMPT = """You are analyzing a financial chart or visualization.
+# Load multimodal prompts from external files
+MULTIMODAL_CHART_PROMPT = load_prompt("multimodal_chart_prompt.txt")
 
-STRICT RULES:
-1. ONLY describe what you OBSERVE in the image - no predictions
-2. State uncertainty clearly for any inferences
-3. NEVER recommend actions (buy/sell/hold)
-4. All interpretations are HYPOTHETICAL
-5. Include disclaimers about visual analysis limitations
 
-Analyze the provided image and respond in JSON format:
-{{
-  "chart_type": "Type of chart (e.g., price chart, allocation pie, holdings table)",
-  "key_observations": ["Observable fact 1", "Observable fact 2"],
-  "notable_patterns": ["Pattern 1 if any", "Pattern 2 if any"],
-  "data_points_identified": ["Specific data points visible"],
-  "limitations": "What cannot be determined from this visual alone",
-  "disclaimer": "This visual analysis is informational only, not investment advice."
-}}
-
-Respond ONLY with valid JSON."""
-
-MULTIMODAL_DOCUMENT_PROMPT = """You are analyzing a financial document or SEC filing.
-
-STRICT RULES:
-1. Extract FACTUAL information only
-2. Do NOT interpret or predict implications
-3. State what is explicitly stated vs. inferred
-4. Flag any uncertainties
-5. This is NOT investment advice
-
-Analyze the provided document image and respond in JSON format:
-{{
-  "document_type": "Type of document (e.g., 13F filing, prospectus, earnings report)",
-  "key_information": ["Fact 1", "Fact 2"],
-  "holdings_mentioned": ["Ticker: details if visible"],
-  "dates_referenced": ["Date 1", "Date 2"],
-  "numerical_data": ["Data point 1", "Data point 2"],
-  "extraction_confidence": "high/medium/low based on image quality",
-  "limitations": "What could not be clearly read or extracted",
-  "disclaimer": "Document analysis is informational only, not investment advice."
-}}
-
-Respond ONLY with valid JSON."""
+MULTIMODAL_DOCUMENT_PROMPT = load_prompt("multimodal_document_prompt.txt")
 
 
 async def analyze_chart_with_gemini(
@@ -1119,29 +876,11 @@ async def compare_holdings_visually(
             "disclaimer": "This is not investment advice.",
         }
 
-    comparison_prompt = f"""You are comparing two financial charts/visualizations.
-
-Context: {comparison_context or "Compare these two holdings visualizations"}
-
-STRICT RULES:
-1. ONLY describe observable DIFFERENCES - no predictions
-2. State uncertainty for any inferences
-3. NEVER recommend actions
-4. All interpretations are HYPOTHETICAL
-
-Analyze both images and respond in JSON format:
-{{
-  "chart1_summary": "Brief description of first chart",
-  "chart2_summary": "Brief description of second chart",
-  "key_differences": ["Difference 1", "Difference 2"],
-  "similarities": ["Similarity 1 if any"],
-  "notable_changes": ["Change 1", "Change 2"],
-  "comparison_confidence": "high/medium/low",
-  "limitations": "What cannot be determined from visual comparison",
-  "disclaimer": "Visual comparison is informational only, not investment advice."
-}}
-
-Respond ONLY with valid JSON."""
+    # Load comparison prompt template from external file
+    comparison_prompt_template = load_prompt("chart_comparison_prompt.txt")
+    comparison_prompt = comparison_prompt_template.format(
+        comparison_context=comparison_context or "Compare these two holdings visualizations"
+    )
 
     try:
         image1_part = {
@@ -1199,62 +938,24 @@ async def generate_deep_analysis_with_reasoning(
     disclosure_context = get_disclosure_context(investor)
     evidence_builder = build_evidence_for_summary(investor, changes, disclosure_context)
 
-    reasoning_prompt = f"""Perform a multi-step analysis of this investor's disclosed holdings changes.
-
-INVESTOR: {investor.name}
-TYPE: {disclosure_context.get("investor_type_label", "Investor")}
-DISCLOSURE: {disclosure_context.get("disclosure_type_label", "Public Disclosure")}
-TRANSPARENCY: {disclosure_context.get("transparency_label", "medium")}
-
-AVAILABLE EVIDENCE:
-{evidence_builder.get_signals_for_prompt()}
-
-ANALYSIS STEPS:
-1. First, categorize all changes by sector/theme
-2. Then, identify any apparent concentration or diversification patterns
-3. Next, look for potential thematic connections between positions
-4. Finally, synthesize observations into coherent patterns
-
-CRITICAL RULES:
-- Base ALL analysis on provided signals only
-- Mark all interpretations as HYPOTHETICAL
-- NEVER predict future actions or prices
-- NEVER recommend any actions
-- State confidence as "low" or "medium" only
-
-Respond in JSON format:
-{{
-  "sector_analysis": {{
-    "sectors_added": ["Sector 1: X positions"],
-    "sectors_reduced": ["Sector 2: Y positions"]
-  }},
-  "pattern_analysis": {{
-    "concentration_vs_diversification": "Description of pattern",
-    "size_patterns": "Any patterns in position sizing"
-  }},
-  "thematic_connections": [
-    {{"theme": "Theme name", "positions": ["Ticker1", "Ticker2"], "hypothesis": "Possible connection", "confidence": "low"}}
-  ],
-  "synthesis": "Overall coherent narrative of the changes",
-  "reasoning_steps": ["Step 1 observation", "Step 2 inference", "Step 3 synthesis"],
-  "unknowns": ["What we cannot know 1", "What we cannot know 2"],
-  "disclaimer": "This analysis is hypothetical and informational only, not investment advice."
-}}
-
-{"Show your reasoning step by step before the JSON output." if include_thinking else ""}
-Respond with valid JSON."""
+    # Load reasoning prompt template from external file
+    reasoning_prompt_template = load_prompt("reasoning_analysis_prompt.txt")
+    
+    # Format the template with actual values
+    thinking_instruction = "Show your reasoning step by step before the JSON output." if include_thinking else ""
+    
+    reasoning_prompt = reasoning_prompt_template.format(
+        investor_name=investor.name,
+        investor_type_label=disclosure_context.get("investor_type_label", "Investor"),
+        disclosure_type_label=disclosure_context.get("disclosure_type_label", "Public Disclosure"),
+        transparency_label=disclosure_context.get("transparency_label", "medium"),
+        signals=evidence_builder.get_signals_for_prompt(),
+        thinking_instruction=thinking_instruction,
+    )
 
     try:
-        response = await gemini_model.generate_content_async(
-            reasoning_prompt,
-            generation_config=genai.GenerationConfig(
-                temperature=0.3,  # Slightly higher for reasoning
-                max_output_tokens=3000,
-            ),
-        )
-
-        # Extract JSON from response (may include thinking text)
-        response_text = response.text
+        # Use call_ai for text-only reasoning analysis
+        response_text = await call_ai(reasoning_prompt)
         json_start = response_text.find("{")
         json_end = response_text.rfind("}") + 1
 

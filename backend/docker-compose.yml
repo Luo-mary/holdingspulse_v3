@@ -10,7 +10,7 @@ services:
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -22,7 +22,7 @@ services:
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -34,8 +34,11 @@ services:
     ports:
       - "8000:8000"
     env_file:
-      - .env
+      - .env # Loads secrets (GEMINI_API_KEY, JWT_SECRET_KEY, etc.)
     environment:
+      # Set environment to use local.yaml config
+      - APP_ENV=local
+      # Override database and redis URLs for Docker networking
       - DATABASE_URL=postgresql://postgres:postgres@db:5432/holdingspulse
       - REDIS_URL=redis://redis:6379/0
     depends_on:
@@ -45,6 +48,7 @@ services:
         condition: service_healthy
     volumes:
       - .:/app
+      - ./config:/app/config:ro # Mount config directory as read-only
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
   celery_worker:
@@ -52,8 +56,9 @@ services:
       context: .
       dockerfile: Dockerfile
     env_file:
-      - .env
+      - .env # Loads secrets
     environment:
+      - APP_ENV=local
       - DATABASE_URL=postgresql://postgres:postgres@db:5432/holdingspulse
       - REDIS_URL=redis://redis:6379/0
     depends_on:
@@ -63,6 +68,7 @@ services:
         condition: service_healthy
     volumes:
       - .:/app
+      - ./config:/app/config:ro
     command: celery -A app.worker worker --loglevel=info
 
   celery_beat:
@@ -70,8 +76,9 @@ services:
       context: .
       dockerfile: Dockerfile
     env_file:
-      - .env
+      - .env # Loads secrets
     environment:
+      - APP_ENV=local
       - DATABASE_URL=postgresql://postgres:postgres@db:5432/holdingspulse
       - REDIS_URL=redis://redis:6379/0
     depends_on:
@@ -81,6 +88,7 @@ services:
         condition: service_healthy
     volumes:
       - .:/app
+      - ./config:/app/config:ro
     command: celery -A app.worker beat --loglevel=info
 
 volumes:

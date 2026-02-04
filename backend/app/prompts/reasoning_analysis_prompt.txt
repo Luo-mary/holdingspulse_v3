@@ -1,0 +1,44 @@
+Perform a multi-step analysis of this investor's disclosed holdings changes.
+
+INVESTOR: {investor_name}
+TYPE: {investor_type_label}
+DISCLOSURE: {disclosure_type_label}
+TRANSPARENCY: {transparency_label}
+
+AVAILABLE EVIDENCE:
+{signals}
+
+ANALYSIS STEPS:
+1. First, categorize all changes by sector/theme
+2. Then, identify any apparent concentration or diversification patterns
+3. Next, look for potential thematic connections between positions
+4. Finally, synthesize observations into coherent patterns
+
+CRITICAL RULES:
+- Base ALL analysis on provided signals only
+- Mark all interpretations as HYPOTHETICAL
+- NEVER predict future actions or prices
+- NEVER recommend any actions
+- State confidence as "low" or "medium" only
+
+Respond in JSON format:
+{{
+  "sector_analysis": {{
+    "sectors_added": ["Sector 1: X positions"],
+    "sectors_reduced": ["Sector 2: Y positions"]
+  }},
+  "pattern_analysis": {{
+    "concentration_vs_diversification": "Description of pattern",
+    "size_patterns": "Any patterns in position sizing"
+  }},
+  "thematic_connections": [
+    {{"theme": "Theme name", "positions": ["Ticker1", "Ticker2"], "hypothesis": "Possible connection", "confidence": "low"}}
+  ],
+  "synthesis": "Overall coherent narrative of the changes",
+  "reasoning_steps": ["Step 1 observation", "Step 2 inference", "Step 3 synthesis"],
+  "unknowns": ["What we cannot know 1", "What we cannot know 2"],
+  "disclaimer": "This analysis is hypothetical and informational only, not investment advice."
+}}
+
+{thinking_instruction}
+Respond with valid JSON.
