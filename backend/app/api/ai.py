@@ -250,7 +250,22 @@ async def generate_company_rationale_report(
     )
 
     # --- Primary: Gemini with 6-pillar analysis ---
-    _logger = logging.getLogger(__name__)
+    # --- Check if we already have a cached report in the database 
+    
+    cached_report_result = await db.execute(
+        select(AICompanyReport)
+        .where(
+            AICompanyReport.investor_id == investor_uuid,
+            AICompanyReport.ticker == resolved_ticker,
+        )
+        .order_by(AICompanyReport.generated_at.desc())
+        .limit(1)
+    )
+    cached_report = cached_report_result.scalar_one_or_none()
+    
+    if cached_report:
+        logger.info(f"Found cached report for {investor.name} and {resolved_ticker}, generated at {cached_report.generated_at}")
+        return cached_report.json_payload
 
     rationale_dict: dict | None = None
     if os.getenv("GEMINI_API_KEY"):
@@ -270,7 +285,7 @@ async def generate_company_rationale_report(
                 activity_summary=activity_summary,
             )
         except Exception as e:
-            _logger.warning(f"Gemini reasoning failed for {resolved_ticker}, falling back: {e}")
+            logger.warning(f"Gemini reasoning failed for {resolved_ticker}, falling back: {e}")
 
     # --- Fallback: ai.py generic reasoning ---
     if rationale_dict is None:
@@ -286,7 +301,7 @@ async def generate_company_rationale_report(
             )
             rationale_dict = rationale_obj.model_dump()
         except Exception as e:
-            _logger.warning(f"ai.py reasoning also failed for {resolved_ticker}: {e}")
+            logger.warning(f"ai.py reasoning also failed for {resolved_ticker}: {e}")
             # Return a safe default
             rationale_dict = {
                 "company_overview": f"{resolved_name} ({resolved_ticker})",
