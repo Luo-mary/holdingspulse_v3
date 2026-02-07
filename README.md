@@ -18,9 +18,9 @@
 <p align="center">
   <a href="#features">Features</a> •
   <a href="#quick-start">Quick Start</a> •
+  <a href="#gcp-deployment">GCP Deployment</a> •
   <a href="#architecture">Architecture</a> •
-  <a href="#api-documentation">API Docs</a> •
-  <a href="#deployment">Deployment</a>
+  <a href="#api-documentation">API Docs</a>
 </p>
 
 ---
@@ -40,56 +40,62 @@
 | **Real-Time Data** | Daily ETF holdings, quarterly 13F filings, market prices |
 | **Watchlist & Alerts** | Track your favorite investors with customizable notifications |
 
-### AI-Powered Analysis (Gemini 3)
+### Supported Investors
 
-| Capability | Endpoint | Description |
-|------------|----------|-------------|
-| **Holdings Summary** | `/api/ai/investor-summary/{id}` | AI-generated overview of portfolio changes |
-| **6-Pillar Reasoning** | `/api/ai/reasoning-demo` | Comprehensive multi-perspective analysis with Google Search |
-| **Chart Analysis** | `/api/ai/analyze-chart` | Multimodal vision for financial chart interpretation |
-| **Document OCR** | `/api/ai/analyze-document` | Extract data from SEC filings & reports |
-| **Chart Comparison** | `/api/ai/compare-charts` | Multi-image portfolio change analysis |
-| **Deep Analysis** | `/api/ai/deep-analysis/{id}` | Enhanced reasoning for pattern detection |
-
-### Subscription Tiers
-
-| Feature | FREE | PRO | PRO+ |
-|---------|------|-----|------|
-| Tracked Investors | 2 (incl. default) | 10 | 50 |
-| AI Reasoning Access | Top 5 transactions | Unlimited | Unlimited |
-| Email Digests | Weekly | Daily | Real-time |
-| Disclosure Sources | Limited | Full | Full |
-| API Rate Limit | 100/hour | 1,000/hour | Unlimited |
+| Investor Type | Data Source | Update Frequency |
+|---------------|-------------|------------------|
+| ARK ETFs (ARKK, ARKW, ARKG, ARKF, ARKQ) | Public CSV files | Daily |
+| Berkshire Hathaway | SEC 13F | Quarterly |
+| Bridgewater Associates | SEC 13F | Quarterly |
+| Renaissance Technologies | SEC 13F | Quarterly |
+| Soros Fund Management | SEC 13F | Quarterly |
+| Pershing Square | SEC 13F | Quarterly |
+| Duquesne Family Office | SEC 13F | Quarterly |
+| CalPERS | SEC 13F | Quarterly |
+| Fidelity Contrafund | SEC 13F | Quarterly |
 
 ### Internationalization
 
-Fully localized in 6 languages:
-- English (en)
-- Chinese Simplified (zh)
-- Spanish (es)
-- French (fr)
-- Japanese (ja)
-- Korean (ko)
+Fully localized in 8 languages: English, Chinese, Spanish, French, German, Japanese, Korean, Arabic
 
 ---
 
 ## Quick Start
 
-### Using Docker (Recommended)
+### Local Development with Docker (Recommended)
 
 ```bash
-# Clone the repository
+# 1. Clone the repository
 git clone https://github.com/yourusername/whytheybuy.git
-cd whytheybuy/backend
+cd whytheybuy
 
-# Start all services
-docker compose up -d
+# 2. Start all backend services
+cd backend
+docker-compose up -d --build
 
-# Seed sample data
-docker compose exec -T api python scripts/seed_data.py
+# 3. Wait for services to start, then run migrations
+docker-compose exec api alembic stamp head  # If migrating from existing DB
+docker-compose exec api alembic upgrade head
 
-# Access the API
-open http://localhost:8000/docs
+# 4. Seed with REAL data from ARK and SEC EDGAR
+docker-compose exec api python -m scripts.setup_real_data
+
+# 5. Verify services are running
+docker-compose ps
+curl http://localhost:8000/health
+```
+
+### Start the Flutter Frontend
+
+```bash
+# In a new terminal
+cd frontend
+
+# Get dependencies
+flutter pub get
+
+# Run on Chrome
+flutter run -d chrome
 ```
 
 ### Services Started
@@ -100,27 +106,161 @@ open http://localhost:8000/docs
 | Swagger Docs | http://localhost:8000/docs | Interactive API documentation |
 | PostgreSQL | localhost:5432 | Database |
 | Redis | localhost:6379 | Cache & job queue |
+| Celery Worker | - | Background data ingestion |
+| Celery Beat | - | Scheduled tasks |
 
-### Default Database Credentials
+### Default Credentials
 
 ```
-Host: localhost:5432
-Database: whytheybuy
-Username: postgres
-Password: postgres
+Database: postgresql://postgres:postgres@localhost:5432/whytheybuy
 ```
 
-### Register a User
+### Useful Docker Commands
 
 ```bash
-curl -X POST "http://localhost:8000/api/auth/register" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "email": "user@example.com",
-    "password": "SecurePass123!",
-    "name": "Your Name"
-  }'
+# View API logs
+docker-compose logs -f api
+
+# View Celery worker logs (data ingestion)
+docker-compose logs -f celery
+
+# Restart all services
+docker-compose restart
+
+# Stop all services
+docker-compose down
+
+# Stop and remove all data (fresh start)
+docker-compose down -v
 ```
+
+---
+
+## GCP Deployment
+
+### Prerequisites
+
+- Google Cloud account with billing enabled
+- [gcloud CLI](https://cloud.google.com/sdk/docs/install) installed
+- Docker installed locally
+
+### Quick Deploy
+
+```bash
+cd backend
+
+# 1. Set up GCP infrastructure (Cloud SQL, Redis, VPC, Secrets)
+GCP_PROJECT_ID=your-project-id ./scripts/gcp_setup.sh
+
+# 2. Update secrets in Secret Manager
+PROJECT_ID=your-project-id
+
+# Gemini API Key (REQUIRED)
+echo -n "YOUR_GEMINI_API_KEY" | gcloud secrets versions add gemini-api-key \
+    --data-file=- --project=$PROJECT_ID
+
+# 3. Run database migrations via Cloud SQL Proxy
+# Download proxy
+curl -o cloud-sql-proxy https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v2.8.1/cloud-sql-proxy.darwin.amd64
+chmod +x cloud-sql-proxy
+
+# Start proxy (in separate terminal)
+./cloud-sql-proxy $PROJECT_ID:us-central1:whytheybuy-db
+
+# Run migrations and seed data
+export DATABASE_URL="postgresql://postgres:YOUR_DB_PASSWORD@localhost:5432/whytheybuy"
+cd backend
+alembic upgrade head
+python -m scripts.setup_real_data
+
+# 4. Deploy to Cloud Run
+GCP_PROJECT_ID=your-project-id ./scripts/deploy.sh
+
+# 5. Get your API URL
+gcloud run services describe whytheybuy-api --region=us-central1 --format='value(status.url)'
+```
+
+### Deploy Celery Workers
+
+```bash
+# Build and push Celery image
+docker build -t us-central1-docker.pkg.dev/$PROJECT_ID/whytheybuy/celery:latest \
+    -f Dockerfile.celery .
+docker push us-central1-docker.pkg.dev/$PROJECT_ID/whytheybuy/celery:latest
+
+# Create Celery worker VM
+REDIS_HOST=$(gcloud redis instances describe whytheybuy-redis --region=us-central1 --format='value(host)')
+
+gcloud compute instances create-with-container whytheybuy-celery \
+    --zone=us-central1-a \
+    --machine-type=e2-small \
+    --container-image=us-central1-docker.pkg.dev/$PROJECT_ID/whytheybuy/celery:latest \
+    --container-env="GCP_PROJECT_ID=$PROJECT_ID" \
+    --container-env="REDIS_HOST=$REDIS_HOST" \
+    --container-env="USE_CLOUD_SQL_CONNECTOR=true" \
+    --scopes=cloud-platform
+```
+
+### Deploy Frontend
+
+```bash
+cd frontend
+
+# Get the Cloud Run API URL
+API_URL=$(gcloud run services describe whytheybuy-api \
+    --region=us-central1 --format='value(status.url)')
+
+# Build for production
+flutter build web --release \
+    --dart-define=API_BASE_URL=$API_URL \
+    --dart-define=ENVIRONMENT=production
+
+# Deploy to Firebase Hosting
+firebase deploy --only hosting
+```
+
+### GCP Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                     Google Cloud Platform                            │
+│                                                                      │
+│   ┌─────────────────────────────────────────────────────────────┐   │
+│   │                   Cloud Run (API)                            │   │
+│   │              FastAPI + Gunicorn + Uvicorn                    │   │
+│   └───────────────────────────┬─────────────────────────────────┘   │
+│                               │                                      │
+│     ┌─────────────────────────┼─────────────────────────┐           │
+│     ▼                         ▼                         ▼           │
+│ ┌───────────┐          ┌───────────────┐         ┌────────────┐    │
+│ │ Cloud SQL │          │ Memorystore   │         │  Secret    │    │
+│ │ (Postgres)│          │   (Redis)     │         │  Manager   │    │
+│ └───────────┘          └───────────────┘         └────────────┘    │
+│                               ▲                                      │
+│                               │                                      │
+│   ┌───────────────────────────┴─────────────────────────────────┐   │
+│   │              Compute Engine (Celery Workers)                 │   │
+│   │         ARK Ingestion • 13F Ingestion • Email Digests       │   │
+│   └─────────────────────────────────────────────────────────────┘   │
+│                                                                      │
+│   ┌─────────────────────────────────────────────────────────────┐   │
+│   │                   Firebase Hosting                           │   │
+│   │                   (Flutter Web App)                          │   │
+│   └─────────────────────────────────────────────────────────────┘   │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+### Estimated Monthly Costs
+
+| Service | Tier | Cost |
+|---------|------|------|
+| Cloud Run | 1 vCPU, 1GB RAM | $5-20 |
+| Cloud SQL | db-f1-micro, 10GB | $15-20 |
+| Memorystore | 1GB Basic | $35 |
+| Compute Engine (Celery) | e2-small | $15 |
+| **Total** | | **~$70-100** |
+
+For detailed deployment instructions, see [INSTRUCTION.md](INSTRUCTION.md).
 
 ---
 
@@ -166,81 +306,47 @@ curl -X POST "http://localhost:8000/api/auth/register" \
 │                │  │              │  │                                    │
 │  - users       │  │  - sessions  │  │  - Gemini 3 (AI analysis)          │
 │  - investors   │  │  - cache     │  │  - Google Search (context)         │
-│  - holdings    │  │  - job queue │  │  - Stripe (payments)               │
-│  - companies   │  │              │  │  - SendGrid (emails)               │
-│  - watchlists  │  │              │  │  - Alpha Vantage (market data)     │
-│  - reports     │  │              │  │  - SEC EDGAR (13F filings)         │
-│  - reasoning   │  │              │  │  - ARK Invest (holdings CSV)       │
+│  - holdings    │  │  - job queue │  │  - SEC EDGAR (13F filings)         │
+│  - companies   │  │              │  │  - ARK Invest (holdings CSV)       │
+│  - watchlists  │  │              │  │  - Stripe (payments)               │
+│  - reports     │  │              │  │  - SendGrid (emails)               │
 └────────────────┘  └──────────────┘  └────────────────────────────────────┘
 ```
 
-### 6-Pillar AI Reasoning Architecture
+### Data Pipeline
 
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                      Multi-Agent Reasoning Pipeline                          │
-└─────────────────────────────────────────────────────────────────────────────┘
-
-  Input: Holdings Change (ticker, shares_delta, change_type)
-           │
-           ▼
-┌──────────────────┐    ┌──────────────────┐    ┌──────────────────┐
-│   1. FUNDAMENTAL │───▶│   2. NEWS        │───▶│   3. MARKET      │
-│                  │    │   SENTIMENT      │    │   CONTEXT        │
-│  • P/E, Revenue  │    │  • Recent news   │    │  • Sector trends │
-│  • Debt ratios   │    │  • Analyst views │    │  • Peer analysis │
-│  • Growth rates  │    │  • Social buzz   │    │  • Macro factors │
-└──────────────────┘    └──────────────────┘    └──────────────────┘
-           │                     │                      │
-           └─────────────────────┼──────────────────────┘
-                                 ▼
-┌──────────────────┐    ┌──────────────────┐    ┌──────────────────┐
-│   4. TECHNICAL   │◀───│   5. BULL vs     │◀───│   6. RISK        │
-│                  │    │      BEAR        │    │   ASSESSMENT     │
-│  • Price action  │    │  • Bull thesis   │    │  • Risk factors  │
-│  • Volume trends │    │  • Bear thesis   │    │  • Risk level    │
-│  • Key levels    │    │  • Final verdict │    │  • Mitigations   │
-└──────────────────┘    └──────────────────┘    └──────────────────┘
-           │                     │                      │
-           └─────────────────────┼──────────────────────┘
-                                 ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                         Final Analysis Output                                │
-│                                                                              │
-│  • 6 Perspective Cards with key insights                                    │
-│  • Evidence sources with clickable links                                    │
-│  • Confidence levels (HIGH / MEDIUM / LOW)                                  │
-│  • "What We Don't Know" section                                             │
-│  • Compliance disclaimers                                                   │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
-
-### Pluggable Disclosure Framework
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                       Disclosure Adapter Registry                            │
-└─────────────────────────────────────────────────────────────────────────────┘
-
-┌──────────────────┐  ┌──────────────────┐  ┌──────────────────┐
-│  ETF Holdings    │  │   SEC 13F        │  │   N-PORT         │
-│  Adapter         │  │   Adapter        │  │   Adapter        │
-│                  │  │                  │  │                  │
-│  • ARK CSVs      │  │  • EDGAR XML     │  │  • Mutual funds  │
-│  • Daily updates │  │  • Quarterly     │  │  • Monthly       │
-│  • High accuracy │  │  • 45-day delay  │  │  • Full holdings │
-└────────┬─────────┘  └────────┬─────────┘  └────────┬─────────┘
-         │                     │                     │
-         └─────────────────────┼─────────────────────┘
-                               ▼
-              ┌────────────────────────────────┐
-              │     NormalizedDisclosure       │
-              │                                │
-              │  • ticker, company_name        │
-              │  • shares, market_value        │
-              │  • weight_percent              │
-              │  • sector                      │
-              └────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────┐
+│                       DATA SOURCES                                   │
+├───────────────────────────────┬─────────────────────────────────────┤
+│  ARK Invest CSV Files         │  SEC EDGAR 13F Filings              │
+│  (Updated DAILY after close)  │  (Updated QUARTERLY, 45-day delay)  │
+└───────────────┬───────────────┴───────────────┬─────────────────────┘
+                │                               │
+                ▼                               ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│                     CELERY BEAT SCHEDULER                            │
+├─────────────────────────────────────────────────────────────────────┤
+│  ingest_ark_holdings  →  Daily at 23:00 UTC                         │
+│  check_13f_filings    →  Daily at 08:00 UTC                         │
+│  send_daily_digest    →  Daily at 07:00 UTC                         │
+│  send_weekly_digest   →  Sundays at 08:00 UTC                       │
+└─────────────────────────────────────────────────────────────────────┘
+                │
+                ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│                     CELERY WORKERS                                   │
+│  • Fetch new holdings data from sources                             │
+│  • Compute diffs (NEW, ADDED, REDUCED, SOLD_OUT)                    │
+│  • Store snapshots in PostgreSQL                                    │
+│  • Trigger email notifications                                      │
+└─────────────────────────────────────────────────────────────────────┘
+                │
+                ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│                     POSTGRESQL DATABASE                              │
+│  Holdings snapshots • Changes • AI Reports                          │
+└─────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -253,44 +359,29 @@ curl -X POST "http://localhost:8000/api/auth/register" \
 backend/
 ├── app/
 │   ├── api/                    # REST API endpoints
-│   │   ├── auth.py            # Authentication & registration
-│   │   ├── investors.py       # Investor listings & holdings
-│   │   ├── companies.py       # Company profiles & prices
-│   │   ├── ai.py              # AI analysis endpoints
-│   │   ├── watchlist.py       # User watchlist management
-│   │   ├── payments.py        # Stripe integration
-│   │   └── users.py           # User profile management
 │   ├── models/                 # SQLAlchemy ORM models
-│   │   ├── investor.py        # Investor & DisclosureSource
-│   │   ├── holdings.py        # Snapshots, Records, Changes
-│   │   ├── company.py         # Company & MarketPrice
-│   │   ├── user.py            # User & UserEmail
-│   │   ├── subscription.py    # Subscription tiers
-│   │   ├── watchlist.py       # Watchlist & items
-│   │   └── reasoning.py       # AI reasoning pillars
 │   ├── schemas/                # Pydantic request/response models
 │   ├── services/               # Business logic
-│   │   ├── ai.py              # Gemini 3 integration (2000+ lines)
-│   │   ├── reasoning_demo.py  # 6-pillar reasoning
-│   │   ├── disclosure.py      # Pluggable adapter framework
+│   │   ├── ai.py              # Gemini 3 integration
+│   │   ├── multi_agent_reasoning.py  # 6-pillar analysis
 │   │   ├── diff.py            # Holdings change detection
-│   │   ├── entitlements.py    # Subscription access control
-│   │   ├── market_data.py     # Price data fetching
-│   │   └── email.py           # SendGrid integration
+│   │   └── entitlements.py    # Subscription access control
 │   ├── tasks/                  # Celery background jobs
 │   │   ├── ingestion.py       # ARK & 13F data ingestion
-│   │   ├── notifications.py   # Email digest delivery
-│   │   └── market_data.py     # Price refresh jobs
-│   ├── config.py              # Pydantic settings
-│   ├── database.py            # SQLAlchemy async engine
-│   ├── main.py                # FastAPI app initialization
+│   │   └── notifications.py   # Email digest delivery
+│   ├── config.py              # Settings (GCP Secret Manager support)
+│   ├── database.py            # SQLAlchemy (Cloud SQL Connector support)
 │   └── worker.py              # Celery configuration
-├── alembic/                    # Database migrations
 ├── scripts/
-│   └── seed_data.py           # Sample data seeding
-├── tests/                      # Pytest test suite
-├── docker-compose.yml          # Full stack Docker setup
+│   ├── setup_real_data.py     # Fetch REAL data from ARK & SEC
+│   ├── gcp_setup.sh           # GCP infrastructure setup
+│   ├── deploy.sh              # Cloud Run deployment
+│   └── run_migrations.py      # Database migrations
+├── alembic/                    # Database migrations
+├── docker-compose.yml          # Local development stack
 ├── Dockerfile                  # API container
+├── Dockerfile.celery           # Celery worker container
+├── cloudbuild.yaml             # CI/CD pipeline
 └── requirements.txt            # Python dependencies
 ```
 
@@ -300,130 +391,48 @@ backend/
 frontend/
 ├── lib/
 │   ├── core/                   # Shared infrastructure
+│   │   ├── config/app_config.dart  # Production API URL config
 │   │   ├── router/            # go_router navigation
-│   │   ├── network/           # Dio HTTP client
-│   │   ├── theme/             # Material Design theming
-│   │   ├── providers/         # Global Riverpod providers
-│   │   └── widgets/           # Reusable components
-│   │       ├── transparency_badge.dart
-│   │       ├── upgrade_prompt.dart
-│   │       └── disclaimer_block.dart
+│   │   ├── network/           # HTTP client
+│   │   └── theme/             # Material Design theming
 │   ├── features/               # Feature modules
-│   │   ├── auth/              # Login, register, password reset
-│   │   ├── home/              # Dashboard, tracked investors
-│   │   │   ├── presentation/
-│   │   │   │   ├── pages/home_page.dart
-│   │   │   │   └── widgets/
-│   │   │   │       ├── tracked_investors.dart
-│   │   │   │       └── recommended_investors.dart
-│   │   │   └── providers/
+│   │   ├── auth/              # Login, register
+│   │   ├── home/              # Dashboard
 │   │   ├── investors/         # Investor detail, AI reasoning
-│   │   │   ├── presentation/
-│   │   │   │   ├── pages/investor_detail_page.dart
-│   │   │   │   └── widgets/
-│   │   │   │       ├── multi_agent_reasoning_sheet.dart
-│   │   │   │       └── reasoning_perspective_card.dart
-│   │   │   └── providers/
-│   │   ├── subscription/      # Tier management
 │   │   ├── settings/          # User preferences
 │   │   └── landing/           # Landing page
-│   ├── l10n/                   # Internationalization
-│   │   ├── app_en.arb         # English strings
-│   │   ├── app_zh.arb         # Chinese strings
-│   │   ├── app_es.arb         # Spanish strings
-│   │   ├── app_fr.arb         # French strings
-│   │   ├── app_ja.arb         # Japanese strings
-│   │   └── app_ko.arb         # Korean strings
-│   └── main.dart              # App entry point
-├── pubspec.yaml                # Flutter dependencies
-└── test/                       # Widget & unit tests
+│   └── l10n/                   # Internationalization (8 languages)
+└── pubspec.yaml                # Flutter dependencies
 ```
 
 ---
 
 ## API Documentation
 
-### Authentication
+When the backend is running: http://localhost:8000/docs
+
+### Key Endpoints
 
 ```http
+# Authentication
 POST /api/auth/register
 POST /api/auth/login
-POST /api/auth/refresh
-POST /api/auth/password-reset/request
 GET  /api/auth/me
-```
 
-### Investors
+# Investors
+GET  /api/investors                    # List all investors
+GET  /api/investors/featured           # Featured investors
+GET  /api/investors/{id}/holdings      # Current holdings
+GET  /api/investors/{id}/changes       # Holdings changes
 
-```http
-GET  /api/investors                           # List investors (with filters)
-GET  /api/investors/featured                  # Featured investors only
-GET  /api/investors/{id}                      # Investor details
-GET  /api/investors/{id}/holdings             # Current holdings + sector allocation
-GET  /api/investors/{id}/holdings/ai-analysis # AI analysis for top holdings
-GET  /api/investors/{id}/changes              # Holdings changes history
-GET  /api/investors/{id}/trades               # Individual trades (ETF-specific)
-GET  /api/investors/{id}/summary              # AI-generated summary
-GET  /api/investors/{id}/disclosure-info      # Disclosure source details
-```
+# AI Analysis
+GET  /api/ai/investor-summary/{id}     # AI holdings summary
+POST /api/ai/reasoning-demo            # 6-pillar reasoning
+POST /api/ai/company-rationale         # Why investor holds stock
 
-### AI Analysis
-
-```http
-GET  /api/ai/investor-summary/{id}            # Holdings change summary
-POST /api/ai/company-rationale                # Why investor holds a stock
-POST /api/ai/reasoning-demo                   # 6-pillar reasoning with search
-POST /api/ai/analyze-chart                    # Multimodal chart analysis
-POST /api/ai/analyze-document                 # Document understanding
-POST /api/ai/compare-charts                   # Multi-image comparison
-GET  /api/ai/deep-analysis/{id}               # Enhanced pattern detection
-```
-
-### Watchlist
-
-```http
-GET    /api/watchlist                         # Get user's watchlist
-POST   /api/watchlist/items                   # Add investor to watchlist
-DELETE /api/watchlist/items/{id}              # Remove from watchlist
-```
-
-### Subscriptions
-
-```http
-GET  /api/payments/subscription-status        # Current subscription
-POST /api/payments/create-payment-intent      # Create Stripe payment
-POST /api/payments/upgrade-to-pro             # Upgrade subscription
-POST /api/payments/webhook                    # Stripe webhook handler
-```
-
-### Example: Get Holdings with AI Analysis
-
-```bash
-# Get investor holdings with sector allocation
-curl -X GET "http://localhost:8000/api/investors/{investor_id}/holdings" \
-  -H "Authorization: Bearer {token}"
-
-# Response
-{
-  "id": "uuid",
-  "investor_id": "uuid",
-  "snapshot_date": "2026-02-06",
-  "total_positions": 45,
-  "total_value": "125000000000.00",
-  "records": [...],
-  "sector_allocation": [
-    {"sector": "Technology", "weight_percent": 35.2, "num_positions": 12},
-    {"sector": "Healthcare", "weight_percent": 18.5, "num_positions": 8}
-  ],
-  "top_changes": [
-    {
-      "ticker": "NVDA",
-      "change_type": "added",
-      "shares_delta": "500000",
-      "value_delta": "45000000.00"
-    }
-  ]
-}
+# Watchlist
+GET  /api/watchlist                    # User's watchlist
+POST /api/watchlist/items              # Add to watchlist
 ```
 
 ---
@@ -438,152 +447,27 @@ DATABASE_URL=postgresql://postgres:postgres@localhost:5432/whytheybuy
 REDIS_URL=redis://localhost:6379/0
 
 # Authentication
-JWT_SECRET_KEY=your-super-secret-key-change-in-production
-JWT_ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=30
+JWT_SECRET_KEY=your-secret-key
 
-# AI (Gemini 3 is primary)
-GEMINI_API_KEY=your-gemini-api-key          # Required
+# AI (Gemini 3)
+GEMINI_API_KEY=your-gemini-api-key
 AI_PROVIDER=gemini
-AI_MODEL=gemini-3-flash-preview  #gemini-2.0-flash
-OPENAI_API_KEY=sk-...                        # Optional fallback
-ANTHROPIC_API_KEY=sk-ant-...                 # Optional fallback
+AI_MODEL=gemini-3-flash-preview
 
-# Market Data
-ALPHA_VANTAGE_API_KEY=your-key               # Optional
-FINNHUB_API_KEY=your-key                     # Optional
-
-# Stripe Payments
-STRIPE_SECRET_KEY=sk_test_...                # Optional
-STRIPE_WEBHOOK_SECRET=whsec_...              # Optional
-STRIPE_PRICE_ID_PRO_MONTHLY=price_...        # Optional
-STRIPE_PRICE_ID_PRO_YEARLY=price_...         # Optional
-
-# Email
-SENDGRID_API_KEY=SG...                       # Optional
-FROM_EMAIL=noreply@whytheybuy.com
-
-# App URLs
-APP_URL=https://app.whytheybuy.com
-API_URL=https://api.whytheybuy.com
+# GCP (for production)
+GCP_PROJECT_ID=your-project-id
+USE_CLOUD_SQL_CONNECTOR=true
+CLOUD_SQL_INSTANCE_CONNECTION_NAME=project:region:instance
 ```
 
-### Frontend (`.env`)
+### Frontend
+
+Build-time configuration via `--dart-define`:
 
 ```bash
-API_BASE_URL=http://localhost:8000
-STRIPE_PUBLISHABLE_KEY=pk_test_...
-```
-
----
-
-## Local Development
-
-### Prerequisites
-
-- Python 3.11+
-- PostgreSQL 15+
-- Redis 7+
-- Flutter 3.16+
-
-### Backend Setup
-
-```bash
-cd backend
-
-# Create virtual environment
-python -m venv venv
-source venv/bin/activate  # Windows: venv\Scripts\activate
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Setup database
-createdb whytheybuy
-alembic upgrade head
-
-# Seed data
-python scripts/seed_data.py
-
-# Start services (in separate terminals)
-redis-server
-celery -A app.worker worker --loglevel=info
-celery -A app.worker beat --loglevel=info
-uvicorn app.main:app --reload --port 8000
-```
-
-### Frontend Setup
-
-```bash
-cd frontend
-
-# Get dependencies
-flutter pub get
-
-# Generate code (Riverpod, JSON serialization)
-dart run build_runner build --delete-conflicting-outputs
-
-# Run on web
-flutter run -d chrome
-
-# Run on iOS/Android
-flutter run -d ios
-flutter run -d android
-```
-
----
-
-## Testing
-
-### Backend Tests
-
-```bash
-cd backend
-
-# Run all tests with coverage
-pytest tests/ -v --cov=app
-
-# Run specific test file
-pytest tests/test_ai.py -v
-
-# Generate HTML coverage report
-pytest tests/ --cov=app --cov-report=html
-```
-
-### Frontend Tests
-
-```bash
-cd frontend
-flutter test
-```
-
----
-
-## Deployment
-
-### Docker (Recommended)
-
-```bash
-cd backend
-docker compose up -d --build
-```
-
-### Flutter Web
-
-```bash
-cd frontend
-flutter build web --release
-# Deploy build/web to Vercel, Netlify, or Firebase Hosting
-```
-
-### Mobile Apps
-
-```bash
-# iOS
-flutter build ios --release
-
-# Android
-flutter build appbundle --release
+flutter build web --release \
+    --dart-define=API_BASE_URL=https://your-api-url \
+    --dart-define=ENVIRONMENT=production
 ```
 
 ---
@@ -592,40 +476,28 @@ flutter build appbundle --release
 
 | Task | Schedule | Description |
 |------|----------|-------------|
-| ARK Holdings Ingestion | Daily 23:00 UTC | Download and process ARK ETF holdings |
+| ARK Holdings Ingestion | Daily 23:00 UTC | Fetch ARK ETF holdings from CSV |
 | 13F Filing Check | Daily 08:00 UTC | Check SEC EDGAR for new filings |
-| Daily Digest | Daily 07:00 UTC | Send daily email digests to PRO users |
-| Weekly Digest | Sunday 08:00 UTC | Send weekly email digests to FREE users |
-| Company Profiles Refresh | Sunday 06:00 UTC | Update company metadata |
+| Daily Digest | Daily 07:00 UTC | Send email digests to PRO users |
+| Weekly Digest | Sunday 08:00 UTC | Send email digests to FREE users |
 
 ---
 
-## Key Features Deep Dive
+## Testing
 
-### Transparency Scoring
+### Backend
 
-Each investor has a **transparency score (0-100)** based on:
-- Disclosure frequency (daily = high, annual = low)
-- Reporting delay (real-time = high, 45-day delay = low)
-- Data completeness (full holdings = high, top 10 only = low)
+```bash
+cd backend
+docker-compose exec api pytest tests/ -v --cov=app
+```
 
-### Confidence Levels
+### Frontend
 
-AI analysis includes confidence indicators:
-- **HIGH**: Extensive data sources, well-supported insights
-- **MEDIUM**: Moderate data coverage, fair approximation
-- **LOW**: Limited data, speculative analysis
-
-Users can tap confidence badges for detailed explanations.
-
-### Compliance-First AI
-
-All AI outputs include:
-- Mandatory disclaimers ("Not financial advice")
-- Hypothetical framing ("may indicate", "could suggest")
-- Evidence tracking with source links
-- "What We Don't Know" sections
-- Confidence capped appropriately based on data quality
+```bash
+cd frontend
+flutter test
+```
 
 ---
 

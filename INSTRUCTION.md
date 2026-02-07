@@ -17,8 +17,8 @@ This guide walks you through deploying the WhyTheyBuy application on Google Clou
     - stripe-secret-key - Stripe secret key                          
     - Others as needed  
 
-  # Update Gemini API key (read from your .env or paste directly)                            
-  echo -n "AIzaSyBDUK0RVRzzrAbZxlaLOJsjC7Ju6NAA4eE" | gcloud secrets versions add gemini-api-key --data-file=- --project=$PROJECT_ID                                                                      
+  # Update Gemini API key (read from your .env or paste directly)
+  echo -n "YOUR_GEMINI_API_KEY" | gcloud secrets versions add gemini-api-key --data-file=- --project=$PROJECT_ID                                                                      
                                                                                              
   # Update Stripe secret key (if using payments)                                             
   echo -n "YOUR_STRIPE_SECRET_KEY" | gcloud secrets versions add stripe-secret-key           

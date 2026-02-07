@@ -37,6 +37,7 @@ class StockChangeItem {
   final String sharesDisplay; // Display value - for NEW shows total, for others shows delta
   final String weightDelta;
   final String date;
+  final String rawDate; // ISO date string for sorting (e.g., "2026-02-06")
   final String dateRange; // "Jan 6 - Feb 5" (from_date to to_date)
   final String? priceRange; // "$45.20 - $52.80" estimated price range
   final String? estimatedValue; // Estimated transaction value
@@ -55,6 +56,7 @@ class StockChangeItem {
     required this.sharesDisplay,
     required this.weightDelta,
     required this.date,
+    required this.rawDate,
     required this.dateRange,
     this.priceRange,
     this.estimatedValue,
@@ -73,6 +75,7 @@ class StockChangeItem {
       sharesDisplay: sharesDisplay,
       weightDelta: weightDelta,
       date: date,
+      rawDate: rawDate,
       dateRange: dateRange,
       priceRange: priceRange,
       estimatedValue: estimatedValue,
@@ -343,8 +346,9 @@ final investorChangesProvider =
 
   try {
     // Fetch changes and trades in parallel
+    // Explicitly set latestOnly=false to get multiple days of data for grouping
     final results = await Future.wait([
-      apiClient.getInvestorChanges(investorId),
+      apiClient.getInvestorChanges(investorId, latestOnly: false, limit: 300),
       apiClient.getInvestorTrades(investorId),
     ]);
 
@@ -447,6 +451,7 @@ final investorChangesProvider =
           sharesDisplay: sharesDisplay,
           weightDelta: _formatWeight(change['weight_delta']),
           date: _formatDate(change['to_date']?.toString()),
+          rawDate: change['to_date']?.toString() ?? '',  // ISO date for sorting
           dateRange: dateRange,
           priceRange: priceRange.isNotEmpty ? priceRange : null,
           estimatedValue: estimatedValue,
@@ -697,6 +702,7 @@ List<StockChangeItem> _getMockStockChanges() {
       sharesDisplay: '+8,500 shares',
       weightDelta: '+0.3%',
       date: 'Dec 15',
+      rawDate: '2024-12-15',
       dateRange: 'Dec 1 - Dec 15',
       priceRange: '\$218.50 - \$245.20',
       estimatedValue: '\$1.9M',
@@ -718,6 +724,7 @@ List<StockChangeItem> _getMockStockChanges() {
       sharesDisplay: '+15,000 shares',
       weightDelta: '+0.5%',
       date: 'Dec 15',
+      rawDate: '2024-12-15',
       dateRange: 'Dec 1 - Dec 15',
       priceRange: '\$175.80 - \$192.40',
       estimatedValue: '\$2.7M',
@@ -739,6 +746,7 @@ List<StockChangeItem> _getMockStockChanges() {
       sharesDisplay: '+5,000 shares',
       weightDelta: '+0.2%',
       date: 'Dec 14',
+      rawDate: '2024-12-14',
       dateRange: 'Dec 1 - Dec 14',
       priceRange: '\$82.10 - \$86.50',
       estimatedValue: '\$420K',
@@ -760,6 +768,7 @@ List<StockChangeItem> _getMockStockChanges() {
       sharesDisplay: '-12,000 shares',
       weightDelta: '-0.4%',
       date: 'Dec 14',
+      rawDate: '2024-12-14',
       dateRange: 'Dec 1 - Dec 14',
       priceRange: '\$62.30 - \$68.90',
       estimatedValue: '\$780K',
@@ -781,6 +790,7 @@ List<StockChangeItem> _getMockStockChanges() {
       sharesDisplay: '-25,000 shares',
       weightDelta: '-0.8%',
       date: 'Dec 13',
+      rawDate: '2024-12-13',
       dateRange: 'Dec 1 - Dec 13',
       priceRange: '\$58.20 - \$62.50',
       estimatedValue: '\$1.5M',

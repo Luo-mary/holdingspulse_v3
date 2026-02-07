@@ -14,13 +14,37 @@ import '../../features/landing/presentation/pages/landing_page.dart';
 import '../../features/landing/presentation/pages/pricing_page.dart';
 import '../widgets/main_scaffold.dart';
 
+// Auth state notifier for router refresh
+class AuthChangeNotifier extends ChangeNotifier {
+  AuthChangeNotifier(Ref ref) {
+    ref.listen(authStateProvider, (previous, next) {
+      // Only notify if authentication status actually changed
+      if (previous?.isAuthenticated != next.isAuthenticated) {
+        debugPrint('>>> Auth changed: ${previous?.isAuthenticated} -> ${next.isAuthenticated}');
+        notifyListeners();
+      }
+    });
+  }
+}
+
+final _authChangeNotifierProvider = Provider<AuthChangeNotifier>((ref) {
+  return AuthChangeNotifier(ref);
+});
+
 final routerProvider = Provider<GoRouter>((ref) {
-  final authState = ref.watch(authStateProvider);
+  final authChangeNotifier = ref.watch(_authChangeNotifierProvider);
+
+  debugPrint('>>> Router created (once)');
 
   return GoRouter(
     initialLocation: '/',
     debugLogDiagnostics: true,
+    refreshListenable: authChangeNotifier,
     redirect: (context, state) {
+      // Read auth state directly (don't watch - that causes router recreation)
+      final container = ProviderScope.containerOf(context);
+      final authState = container.read(authStateProvider);
+
       final isAuthenticated = authState.isAuthenticated;
       final isAuthRoute = state.matchedLocation == '/login' ||
           state.matchedLocation == '/register' ||
@@ -28,16 +52,21 @@ final routerProvider = Provider<GoRouter>((ref) {
       final isLandingPage = state.matchedLocation == '/';
       final isPublicRoute = isLandingPage || state.matchedLocation == '/pricing';
 
+      debugPrint('>>> Redirect check: location=${state.matchedLocation}, isAuth=$isAuthenticated, isAuthRoute=$isAuthRoute');
+
       // If user is not authenticated and trying to access protected route
       if (!isAuthenticated && !isAuthRoute && !isPublicRoute) {
+        debugPrint('>>> Redirecting to /login (protected route)');
         return '/login';
       }
 
       // If user is authenticated and on landing page or auth routes, redirect to home
       if (isAuthenticated && (isAuthRoute || isLandingPage)) {
+        debugPrint('>>> Redirecting to /home (already authenticated)');
         return '/home';
       }
 
+      debugPrint('>>> No redirect needed');
       return null;
     },
     routes: [

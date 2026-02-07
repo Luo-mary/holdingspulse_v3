@@ -711,31 +711,36 @@ async def get_portfolio_overview(
         sector_breakdown = _compute_sector_breakdown(snapshot.records, sector_map)
 
     # --- Recent changes ---
-    cutoff = date.today() - timedelta(days=days)
-    changes_result = await db.execute(
-        select(HoldingsChange)
-        .where(
-            HoldingsChange.investor_id == investor_uuid,
-            HoldingsChange.to_date >= cutoff,
-        )
-        .order_by(HoldingsChange.to_date.desc())
-        .limit(50)
+    # Check if investor has daily exposure
+    from app.models.investor import DataGranularity
+    investor_result = await db.execute(
+        select(Investor).where(Investor.id == investor_uuid)
     )
-    changes = changes_result.scalars().all()
+    investor = investor_result.scalar_one_or_none()
+    is_daily = investor and investor.expected_update_frequency == DataGranularity.DAILY
 
-    # Fallback: if no changes in the selected period, show the most recent ones
-    fallback = False
-    if not changes:
-        fallback_result = await db.execute(
+    if is_daily:
+        # For daily investors (ARK), get last 7 days of changes grouped by day
+        week_ago = date.today() - timedelta(days=7)
+        changes_result = await db.execute(
             select(HoldingsChange)
-            .where(HoldingsChange.investor_id == investor_uuid)
-            .order_by(HoldingsChange.to_date.desc())
-            .limit(50)
+            .where(
+                HoldingsChange.investor_id == investor_uuid,
+                HoldingsChange.to_date >= week_ago,
+            )
+            .order_by(HoldingsChange.to_date.desc(), func.abs(HoldingsChange.shares_delta).desc().nullslast())
         )
-        changes = fallback_result.scalars().all()
-        fallback = True
-
-    changes_summary = _summarize_changes(changes, fallback=fallback)
+        changes = changes_result.scalars().all()
+        changes_summary = _summarize_changes_by_day(changes, top_n=5)
+    else:
+        # For non-daily investors (13F), no changes (holdings only)
+        changes_summary = {
+            "total": 0,
+            "buys": [],
+            "sells": [],
+            "summary_text": "Holdings only - no daily trade data available.",
+            "date": None,
+        }
 
     return {
         "snapshot_date": snapshot_date,
@@ -1020,28 +1025,45 @@ def _compute_sector_breakdown(
     use_value = all(v == 0 for v in sector_weights.values()) and total_value > 0
 
     results = []
+    total_pct = 0.0
     for sector in sorted(sector_weights.keys(),
                          key=lambda s: sector_weights.get(s, 0) if not use_value
                          else sector_value.get(s, 0),
                          reverse=True):
         pct = (sector_value[sector] / total_value * 100) if use_value else sector_weights[sector]
+        total_pct += pct
         results.append({
             "sector": sector,
-            "weight_pct": round(pct, 2),
+            "weight_pct": round(pct, 1),
             "count": sector_counts[sector],
         })
+
+    # Add "Cash & Other" if total doesn't sum to 100% (common for ETFs with cash positions)
+    if not use_value and total_pct < 99.5:
+        cash_pct = 100.0 - total_pct
+        if cash_pct >= 0.5:  # Only show if >= 0.5%
+            results.append({
+                "sector": "Cash & Other",
+                "weight_pct": round(cash_pct, 1),
+                "count": 0,
+            })
 
     return results
 
 
-def _summarize_changes(changes: list[HoldingsChange], *, fallback: bool = False) -> dict:
-    """Summarize recent holdings changes into a compact overview."""
+def _summarize_changes(changes: list[HoldingsChange], *, fallback: bool = False, latest_date: date | None = None) -> dict:
+    """Summarize recent holdings changes into a compact overview.
+
+    Changes are already sorted by transaction size (abs shares_delta) descending.
+    Only shows changes from the most recent date.
+    """
     if not changes:
         return {
             "total": 0,
             "buys": [],
             "sells": [],
-            "summary_text": "No disclosed changes in the selected period.",
+            "summary_text": "No disclosed changes.",
+            "date": None,
         }
 
     buys = []
@@ -1054,6 +1076,7 @@ def _summarize_changes(changes: list[HoldingsChange], *, fallback: bool = False)
             "change_type": ct,
             "shares_delta": str(c.shares_delta) if c.shares_delta else "0",
             "weight_delta": str(c.weight_delta) if c.weight_delta else "0",
+            "date": str(c.to_date) if c.to_date else None,
         }
         if ct in ("new", "added"):
             buys.append(entry)
@@ -1068,11 +1091,11 @@ def _summarize_changes(changes: list[HoldingsChange], *, fallback: bool = False)
         tickers = ", ".join(s["ticker"] for s in sells[:5])
         parts.append(f"{len(sells)} sell{'s' if len(sells) != 1 else ''} ({tickers})")
 
-    if fallback:
-        latest_date = max(c.to_date for c in changes if c.to_date)
-        suffix = f" as of last disclosure ({latest_date})."
+    display_date = latest_date or (changes[0].to_date if changes else None)
+    if display_date:
+        suffix = f" on {display_date}."
     else:
-        suffix = " in the last 30 days."
+        suffix = "."
 
     summary_text = " and ".join(parts) + suffix if parts else "No changes."
 
@@ -1080,6 +1103,87 @@ def _summarize_changes(changes: list[HoldingsChange], *, fallback: bool = False)
         "total": len(changes),
         "buys": buys,
         "sells": sells,
+        "summary_text": summary_text,
+        "date": str(display_date) if display_date else None,
+    }
+
+
+def _summarize_changes_by_day(changes: list[HoldingsChange], top_n: int = 5) -> dict:
+    """Group changes by day, with top N buys and sells per day.
+
+    Returns structure for daily-exposure investors (like ARK ETFs).
+    Days are ordered from most recent to oldest.
+    Within each day, buys and sells are sorted by transaction size.
+    """
+    if not changes:
+        return {
+            "total": 0,
+            "days": [],
+            "summary_text": "No disclosed changes.",
+        }
+
+    # Group changes by date
+    from collections import defaultdict
+    by_date: dict[date, list] = defaultdict(list)
+    for c in changes:
+        if c.to_date:
+            by_date[c.to_date].append(c)
+
+    # Sort dates descending (most recent first)
+    sorted_dates = sorted(by_date.keys(), reverse=True)
+
+    days = []
+    total_buys = 0
+    total_sells = 0
+
+    for d in sorted_dates:
+        day_changes = by_date[d]
+
+        # Separate buys and sells
+        buys = []
+        sells = []
+        for c in day_changes:
+            ct = c.change_type.value if hasattr(c.change_type, "value") else str(c.change_type)
+            entry = {
+                "ticker": c.ticker,
+                "company_name": c.company_name,
+                "change_type": ct,
+                "shares_delta": str(c.shares_delta) if c.shares_delta else "0",
+                "weight_delta": str(c.weight_delta) if c.weight_delta else "0",
+            }
+            if ct in ("new", "added"):
+                buys.append(entry)
+            elif ct in ("reduced", "sold_out"):
+                sells.append(entry)
+
+        # Sort by absolute shares_delta (transaction size)
+        buys.sort(key=lambda x: abs(float(x["shares_delta"] or 0)), reverse=True)
+        sells.sort(key=lambda x: abs(float(x["shares_delta"] or 0)), reverse=True)
+
+        total_buys += len(buys)
+        total_sells += len(sells)
+
+        days.append({
+            "date": str(d),
+            "top_buys": buys[:top_n],
+            "top_sells": sells[:top_n],
+            "remaining_buys": buys[top_n:],
+            "remaining_sells": sells[top_n:],
+            "total_buys": len(buys),
+            "total_sells": len(sells),
+        })
+
+    # Summary text
+    parts = []
+    if total_buys:
+        parts.append(f"{total_buys} buy{'s' if total_buys != 1 else ''}")
+    if total_sells:
+        parts.append(f"{total_sells} sell{'s' if total_sells != 1 else ''}")
+    summary_text = " and ".join(parts) + f" over {len(days)} day{'s' if len(days) != 1 else ''}." if parts else "No changes."
+
+    return {
+        "total": len(changes),
+        "days": days,
         "summary_text": summary_text,
     }
 
@@ -1093,44 +1197,68 @@ async def get_investor_changes(
     change_type: str | None = None,
     ticker: str | None = None,
     sector: str | None = None,
-    sort_by: str = "to_date",
+    sort_by: str = "shares_delta_abs",  # Default: sort by transaction size
     sort_order: str = "desc",
+    latest_only: bool = True,  # Default: only show most recent date
     skip: int = 0,
     limit: int = 50,
 ):
-    """Get investor's holdings changes with filtering."""
+    """Get investor's holdings changes with filtering.
+
+    By default, returns only the most recent date's changes, sorted by transaction size.
+    """
     investor_uuid = await _resolve_investor_uuid(investor_id, db)
+
+    # If latest_only, first find the most recent date
+    actual_from_date = from_date
+    actual_to_date = to_date
+    if latest_only and not from_date and not to_date:
+        latest_date_result = await db.execute(
+            select(func.max(HoldingsChange.to_date))
+            .where(HoldingsChange.investor_id == investor_uuid)
+        )
+        latest_date = latest_date_result.scalar()
+        if latest_date:
+            actual_from_date = latest_date
+            actual_to_date = latest_date
+
     query = select(HoldingsChange).where(HoldingsChange.investor_id == investor_uuid)
-    
-    if from_date:
-        query = query.where(HoldingsChange.to_date >= from_date)
-    if to_date:
-        query = query.where(HoldingsChange.to_date <= to_date)
+
+    if actual_from_date:
+        query = query.where(HoldingsChange.to_date >= actual_from_date)
+    if actual_to_date:
+        query = query.where(HoldingsChange.to_date <= actual_to_date)
     if change_type:
         query = query.where(HoldingsChange.change_type == change_type)
     if ticker:
         query = query.where(HoldingsChange.ticker.ilike(f"%{ticker}%"))
-    
+
     # Count total
     count_query = select(func.count()).select_from(query.subquery())
     total = await db.scalar(count_query)
-    
-    # Sort
-    sort_column = getattr(HoldingsChange, sort_by, HoldingsChange.to_date)
-    if sort_order == "desc":
-        query = query.order_by(sort_column.desc())
+
+    # Sort - default to absolute shares_delta (transaction size)
+    if sort_by == "shares_delta_abs":
+        if sort_order == "desc":
+            query = query.order_by(func.abs(HoldingsChange.shares_delta).desc().nullslast())
+        else:
+            query = query.order_by(func.abs(HoldingsChange.shares_delta).asc().nullsfirst())
     else:
-        query = query.order_by(sort_column.asc())
-    
+        sort_column = getattr(HoldingsChange, sort_by, HoldingsChange.to_date)
+        if sort_order == "desc":
+            query = query.order_by(sort_column.desc())
+        else:
+            query = query.order_by(sort_column.asc())
+
     query = query.offset(skip).limit(limit)
     result = await db.execute(query)
     changes = result.scalars().all()
-    
+
     return HoldingsChangesListResponse(
         changes=changes,
         total=total,
-        from_date=from_date,
-        to_date=to_date,
+        from_date=actual_from_date,
+        to_date=actual_to_date,
     )
 
 

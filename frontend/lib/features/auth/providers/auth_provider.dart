@@ -65,18 +65,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = state.copyWith(isAuthenticated: false, isLoading: false);
   }
 
-  Future<bool> login(String email, String password) async {
+  Future<bool> login(String email, String password, {bool isAutoLogin = false}) async {
     state = state.copyWith(isLoading: true, error: null);
-    
+
     try {
       final response = await _apiClient.login(email, password);
-      
+
       if (response.statusCode == 200) {
         await _apiClient.saveTokens(
           response.data['access_token'],
           response.data['refresh_token'],
         );
-        
+
         // Get user info
         final userResponse = await _apiClient.getCurrentUser();
         if (userResponse.statusCode == 200) {
@@ -89,16 +89,22 @@ class AuthNotifier extends StateNotifier<AuthState> {
           return true;
         }
       }
-      
+
       state = state.copyWith(
         isLoading: false,
-        error: 'Invalid credentials',
+        error: isAutoLogin ? 'Account created but auto-login failed. Please sign in.' : 'Invalid email or password.',
       );
       return false;
     } catch (e) {
+      String errorMsg = 'Invalid email or password.';
+      if (e is DioException && e.response?.statusCode == 401) {
+        errorMsg = 'Invalid email or password.';
+      } else if (e is DioException && e.response?.statusCode == 404) {
+        errorMsg = 'Invalid email or password.';
+      }
       state = state.copyWith(
         isLoading: false,
-        error: 'Login failed. Please try again.',
+        error: isAutoLogin ? 'Account created! Please sign in.' : errorMsg,
       );
       return false;
     }
@@ -106,24 +112,38 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<bool> register(String email, String password, String name) async {
     state = state.copyWith(isLoading: true, error: null);
-    
+
     try {
       final response = await _apiClient.register(email, password, name);
-      
+
       if (response.statusCode == 201) {
         // Auto login after registration
-        return await login(email, password);
+        return await login(email, password, isAutoLogin: true);
       }
-      
+
       state = state.copyWith(
         isLoading: false,
-        error: response.data['detail'] ?? 'Registration failed',
+        error: response.data['detail'] ?? 'Registration failed. Please try again.',
       );
       return false;
     } catch (e) {
+      String errorMsg = 'Registration failed. Please try again.';
+      if (e is DioException) {
+        final statusCode = e.response?.statusCode;
+        final detail = e.response?.data?['detail'];
+        if (statusCode == 400 && detail != null) {
+          if (detail.toString().toLowerCase().contains('email')) {
+            errorMsg = 'This email is already registered. Please sign in instead.';
+          } else {
+            errorMsg = detail.toString();
+          }
+        } else if (statusCode == 409) {
+          errorMsg = 'This email is already registered. Please sign in instead.';
+        }
+      }
       state = state.copyWith(
         isLoading: false,
-        error: 'Registration failed. Please try again.',
+        error: errorMsg,
       );
       return false;
     }

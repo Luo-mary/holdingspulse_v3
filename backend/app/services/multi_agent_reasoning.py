@@ -139,7 +139,7 @@ REQUIRED JSON STRUCTURE:
       ],
       "evidence": [
         {"title": "Yahoo Finance: Company Profile", "url": "https://finance.yahoo.com/quote/{TICKER}", "source_type": "financial_data"},
-        {"title": "SEC EDGAR Filings", "url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={TICKER}&type=10-K&dateb=&owner=include&count=40", "source_type": "sec_filing"}
+        {"title": "SEC EDGAR Filings", "url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={TICKER}&type=&dateb=&owner=include&count=40", "source_type": "sec_filing"}
       ],
       "confidence": "low"
     },
@@ -242,7 +242,7 @@ ALLOWED URLs (use ONLY these - they are guaranteed to work):
 3. Yahoo Finance Analysis: https://finance.yahoo.com/quote/{TICKER}/analysis
    Example: https://finance.yahoo.com/quote/KHC/analysis
 
-4. SEC EDGAR Company Search: https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={TICKER}&type=10-K&dateb=&owner=include&count=40
+4. SEC EDGAR Company Search: https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={TICKER}&type=&dateb=&owner=include&count=40
    Example: https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=KHC&type=10-K&dateb=&owner=include&count=40
 
 5. MarketWatch: https://www.marketwatch.com/investing/stock/{TICKER}

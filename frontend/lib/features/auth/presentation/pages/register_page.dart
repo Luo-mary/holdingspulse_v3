@@ -22,6 +22,15 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   bool _obscureConfirmPassword = true;
 
   @override
+  void initState() {
+    super.initState();
+    // Clear any previous errors when entering the page
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(authStateProvider.notifier).clearError();
+    });
+  }
+
+  @override
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
@@ -40,7 +49,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         );
 
     if (success && mounted) {
-      context.go('/dashboard');
+      context.go('/home');
     }
   }
 

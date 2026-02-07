@@ -49,9 +49,12 @@ async def fetch_price_data(
         return data
     elif source == "polygon" and settings.polygon_api_key:
         return await fetch_polygon(ticker, from_date, to_date)
+    elif source == "yahoo":
+        return await fetch_yahoo_finance(ticker, from_date, to_date)
     else:
-        logger.warning(f"No market data API configured, returning empty for {ticker}")
-        return []
+        # Fallback to Yahoo Finance (no API key required)
+        logger.info(f"Using Yahoo Finance for {ticker} (no API key required)")
+        return await fetch_yahoo_finance(ticker, from_date, to_date)
 
 
 async def fetch_alpha_vantage(
@@ -131,6 +134,56 @@ async def fetch_polygon(
     except Exception as e:
         logger.error(f"Error fetching Polygon data for {ticker}: {e}")
         return []
+
+
+async def fetch_yahoo_finance(
+    ticker: str,
+    from_date: date,
+    to_date: date,
+) -> list[dict]:
+    """
+    Fetch price data from Yahoo Finance (no API key required).
+    Uses yfinance library.
+    """
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _fetch_sync():
+        try:
+            import yfinance as yf
+
+            # yfinance needs end date to be exclusive, so add 1 day
+            end_date = to_date + timedelta(days=1)
+
+            stock = yf.Ticker(ticker)
+            df = stock.history(start=from_date.isoformat(), end=end_date.isoformat())
+
+            if df.empty:
+                logger.warning(f"No Yahoo Finance data for {ticker}")
+                return []
+
+            prices = []
+            for idx, row in df.iterrows():
+                price_date = idx.date() if hasattr(idx, 'date') else idx
+                prices.append({
+                    "date": price_date,
+                    "open": Decimal(str(round(row["Open"], 2))),
+                    "high": Decimal(str(round(row["High"], 2))),
+                    "low": Decimal(str(round(row["Low"], 2))),
+                    "close": Decimal(str(round(row["Close"], 2))),
+                    "volume": int(row["Volume"]),
+                })
+
+            return sorted(prices, key=lambda p: p["date"])
+
+        except Exception as e:
+            logger.error(f"Error fetching Yahoo Finance data for {ticker}: {e}")
+            return []
+
+    # Run synchronous yfinance in a thread pool
+    loop = asyncio.get_event_loop()
+    with ThreadPoolExecutor() as executor:
+        return await loop.run_in_executor(executor, _fetch_sync)
 
 
 async def get_price_range(

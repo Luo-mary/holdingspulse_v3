@@ -167,7 +167,8 @@ class ApiClient {
     String? toDate,
     String? changeType,
     int skip = 0,
-    int limit = 50,
+    int limit = 100,
+    bool latestOnly = false,  // Get all days by default for grouped display
   }) async {
     return _dio.get('/api/investors/$id/changes', queryParameters: {
       if (fromDate != null) 'from_date': fromDate,
@@ -175,6 +176,7 @@ class ApiClient {
       if (changeType != null) 'change_type': changeType,
       'skip': skip,
       'limit': limit,
+      'latest_only': latestOnly,
     });
   }
 

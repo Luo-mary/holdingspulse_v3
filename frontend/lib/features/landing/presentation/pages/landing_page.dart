@@ -152,7 +152,10 @@ class LandingPage extends ConsumerWidget {
                             label: AppLocalizations.of(context)
                                     ?.startFreeTrial ??
                                 'Start Free Trial',
-                            onTap: () => context.go('/register'),
+                            onTap: () {
+                              debugPrint('>>> Start Free Trial clicked!');
+                              context.go('/register');
+                            },
                           ),
 
                           const SizedBox(height: 64),
@@ -329,7 +332,10 @@ class _Header extends ConsumerWidget {
             )
           else
             TextButton(
-              onPressed: () => context.go('/login'),
+              onPressed: () {
+                debugPrint('>>> Sign In clicked!');
+                context.go('/login');
+              },
               style: TextButton.styleFrom(
                 foregroundColor: AppColors.textSecondary,
               ),
@@ -364,8 +370,10 @@ class _PrimaryButtonState extends State<_PrimaryButton> {
     return MouseRegion(
       onEnter: (_) => setState(() => _isHovered = true),
       onExit: (_) => setState(() => _isHovered = false),
-      child: GestureDetector(
+      cursor: SystemMouseCursors.click,
+      child: InkWell(
         onTap: widget.onTap,
+        borderRadius: BorderRadius.circular(10),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),

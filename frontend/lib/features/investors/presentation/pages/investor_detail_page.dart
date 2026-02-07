@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../../core/providers/cache_provider.dart';
 import '../../../../core/providers/locale_provider.dart';
@@ -125,6 +126,7 @@ class _InvestorDetailPageState extends ConsumerState<InvestorDetailPage> {
                 _HoldingsChangesSection(
                   investorId: widget.investorId,
                   investorName: investor['name'] ?? 'Unknown Investor',
+                  updateFrequency: investor['updateFrequency'] ?? 'Unknown',
                   isExpanded: _expandedSections[2]!,
                   onToggle: () => _toggleSection(2),
                   stockChanges: stockChanges,
@@ -865,6 +867,7 @@ class _ChangeBadge extends StatelessWidget {
 class _HoldingsChangesSection extends ConsumerStatefulWidget {
   final String investorId;
   final String investorName;
+  final String updateFrequency; // 'Daily', 'Quarterly', etc.
   final bool isExpanded;
   final VoidCallback onToggle;
   final List<StockChangeItem> stockChanges;
@@ -875,6 +878,7 @@ class _HoldingsChangesSection extends ConsumerStatefulWidget {
   const _HoldingsChangesSection({
     required this.investorId,
     required this.investorName,
+    required this.updateFrequency,
     required this.isExpanded,
     required this.onToggle,
     required this.stockChanges,
@@ -883,18 +887,171 @@ class _HoldingsChangesSection extends ConsumerStatefulWidget {
     required this.onToggleStockFlip,
   });
 
+  /// Check if this investor updates daily (e.g., ARK ETFs)
+  bool get isDailyUpdater => updateFrequency.toLowerCase() == 'daily';
+
+  /// Check if this investor updates quarterly (e.g., 13F filers)
+  bool get isQuarterlyUpdater => updateFrequency.toLowerCase() == 'quarterly';
+
   @override
   ConsumerState<_HoldingsChangesSection> createState() =>
       _HoldingsChangesSectionState();
 }
 
 class _HoldingsChangesSectionState extends ConsumerState<_HoldingsChangesSection> {
-  bool _showRest = false;
+  bool _isRestExpanded = false; // Track if remaining transactions are expanded
 
   /// Parse absolute numeric value from formatted shares string like "+3,883,145"
   static int _parseAbsShares(String formatted) {
     final cleaned = formatted.replaceAll(RegExp(r'[,+\s]'), '');
     return (int.tryParse(cleaned) ?? 0).abs();
+  }
+
+  /// Parse signed numeric value from formatted shares string like "+3,883,145" or "-1,234"
+  static int _parseSignedShares(String formatted) {
+    final isNegative = formatted.contains('-');
+    final cleaned = formatted.replaceAll(RegExp(r'[,+\-\s]'), '');
+    final value = int.tryParse(cleaned) ?? 0;
+    return isNegative ? -value : value;
+  }
+
+  /// Format number with commas and sign
+  static String _formatSharesDelta(int value) {
+    final formatter = NumberFormat('#,###');
+    final prefix = value >= 0 ? '+' : '';
+    return '$prefix${formatter.format(value)}';
+  }
+
+  /// Aggregate transactions by ticker - combines multiple trades of same stock into one entry
+  static List<StockChangeItem> _aggregateByTicker(List<StockChangeItem> items) {
+    if (items.isEmpty) return items;
+
+    // Group by ticker
+    final Map<String, List<StockChangeItem>> grouped = {};
+    for (final item in items) {
+      grouped.putIfAbsent(item.ticker, () => []).add(item);
+    }
+
+    // Aggregate each group
+    final List<StockChangeItem> aggregated = [];
+    for (final entry in grouped.entries) {
+      final ticker = entry.key;
+      final group = entry.value;
+
+      if (group.length == 1) {
+        // No aggregation needed
+        aggregated.add(group.first);
+      } else {
+        // Aggregate multiple transactions
+        // Sum up shares delta
+        int totalDelta = 0;
+        for (final item in group) {
+          totalDelta += _parseSignedShares(item.sharesDelta);
+        }
+
+        // Find date range (earliest to latest)
+        final dates = group.map((e) => e.rawDate).toList()..sort();
+        final earliestDate = dates.first;
+        final latestDate = dates.last;
+
+        // Format date range
+        String dateRange;
+        if (earliestDate == latestDate) {
+          dateRange = group.first.dateRange;
+        } else {
+          // Parse and format dates
+          try {
+            final startDate = DateTime.parse(earliestDate);
+            final endDate = DateTime.parse(latestDate);
+            final startStr = DateFormat('MMM d').format(startDate);
+            final endStr = DateFormat('MMM d').format(endDate);
+            dateRange = '$startStr - $endStr';
+          } catch (_) {
+            dateRange = '$earliestDate - $latestDate';
+          }
+        }
+
+        // Determine change type (NEW takes priority, then ADDED/REDUCED)
+        String changeType = group.first.changeType;
+        for (final item in group) {
+          if (item.changeType == 'NEW') {
+            changeType = 'NEW';
+            break;
+          }
+          if (item.changeType == 'SOLD_OUT') {
+            changeType = 'SOLD_OUT';
+            break;
+          }
+        }
+
+        // Combine all trades
+        final allTrades = <StockTradeData>[];
+        for (final item in group) {
+          allTrades.addAll(item.trades);
+        }
+
+        // Calculate combined price range (min low, max high across all transactions)
+        double? minLow;
+        double? maxHigh;
+        for (final item in group) {
+          if (item.priceRange != null && item.priceRange!.isNotEmpty) {
+            // Parse price range like "$24.79 - $27.66"
+            final match = RegExp(r'\$?([\d.]+)\s*-\s*\$?([\d.]+)').firstMatch(item.priceRange!);
+            if (match != null) {
+              final low = double.tryParse(match.group(1) ?? '');
+              final high = double.tryParse(match.group(2) ?? '');
+              if (low != null) {
+                minLow = minLow == null ? low : (low < minLow ? low : minLow);
+              }
+              if (high != null) {
+                maxHigh = maxHigh == null ? high : (high > maxHigh ? high : maxHigh);
+              }
+            }
+          }
+        }
+
+        // Format combined price range
+        String? combinedPriceRange;
+        if (minLow != null && maxHigh != null) {
+          combinedPriceRange = '\$${minLow.toStringAsFixed(2)} - \$${maxHigh.toStringAsFixed(2)}';
+        }
+
+        // Calculate estimated value = total shares × average price
+        String? combinedEstimatedValue;
+        if (minLow != null && maxHigh != null && totalDelta != 0) {
+          final avgPrice = (minLow + maxHigh) / 2;
+          final totalValue = totalDelta.abs() * avgPrice;
+          if (totalValue >= 1e9) {
+            combinedEstimatedValue = '\$${(totalValue / 1e9).toStringAsFixed(1)}B';
+          } else if (totalValue >= 1e6) {
+            combinedEstimatedValue = '\$${(totalValue / 1e6).toStringAsFixed(1)}M';
+          } else if (totalValue >= 1e3) {
+            combinedEstimatedValue = '\$${(totalValue / 1e3).toStringAsFixed(0)}K';
+          } else {
+            combinedEstimatedValue = '\$${totalValue.toStringAsFixed(0)}';
+          }
+        }
+
+        // Create aggregated item using the most recent date for sorting
+        aggregated.add(StockChangeItem(
+          ticker: ticker,
+          name: group.first.name,
+          changeType: changeType,
+          sharesDelta: _formatSharesDelta(totalDelta),
+          sharesDisplay: _formatSharesDelta(totalDelta.abs()),
+          weightDelta: group.first.weightDelta, // Use first item's weight
+          date: group.first.date, // Use most recent formatted date
+          rawDate: latestDate, // Use latest date for sorting
+          dateRange: dateRange,
+          priceRange: combinedPriceRange ?? group.first.priceRange,
+          estimatedValue: combinedEstimatedValue ?? group.first.estimatedValue,
+          trades: allTrades,
+          evidence: group.first.evidence,
+        ));
+      }
+    }
+
+    return aggregated;
   }
 
   void _toggleSelection(String uniqueKey) {
@@ -932,6 +1089,58 @@ class _HoldingsChangesSectionState extends ConsumerState<_HoldingsChangesSection
     );
   }
 
+  /// Filter changes to only recent 7 days for daily investors
+  List<StockChangeItem> _filterToRecent7Days(List<StockChangeItem> changes) {
+    if (changes.isEmpty) return changes;
+
+    final now = DateTime.now();
+    final sevenDaysAgo = now.subtract(const Duration(days: 7));
+
+    return changes.where((item) {
+      if (item.rawDate.isEmpty) return false;
+      try {
+        final date = DateTime.parse(item.rawDate);
+        return date.isAfter(sevenDaysAgo) ||
+               date.isAtSameMomentAs(sevenDaysAgo);
+      } catch (_) {
+        return false;
+      }
+    }).toList();
+  }
+
+  /// Compute subtitle text based on investor type and data range
+  String _computeSubtitle(List<StockChangeItem> changes) {
+    if (changes.isEmpty) return '';
+
+    // Collect all dates from the changes
+    final dates = <DateTime>[];
+    for (final change in changes) {
+      if (change.rawDate.isNotEmpty) {
+        try {
+          dates.add(DateTime.parse(change.rawDate));
+        } catch (_) {}
+      }
+    }
+
+    if (dates.isEmpty) return '';
+
+    dates.sort();
+    final earliest = dates.first;
+    final latest = dates.last;
+
+    // Format the date range
+    final dateFormat = DateFormat('MMM d');
+    if (earliest.year != latest.year) {
+      final fullFormat = DateFormat('MMM d, yyyy');
+      return '${fullFormat.format(earliest)} - ${fullFormat.format(latest)}';
+    } else if (earliest.month == latest.month && earliest.day == latest.day) {
+      // Same day
+      return dateFormat.format(latest);
+    } else {
+      return '${dateFormat.format(earliest)} - ${dateFormat.format(latest)}';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     // Use provider-based localization to ensure proper rebuilding
@@ -940,45 +1149,86 @@ class _HoldingsChangesSectionState extends ConsumerState<_HoldingsChangesSection
     final isSelectMode = ref.watch(transactionSelectModeProvider);
     final selectedTickers = ref.watch(selectedTransactionsProvider);
 
-    // Split into buys and sells, sorted by absolute share delta (biggest first)
-    final buys = widget.stockChanges
+    // For daily investors (ARK ETFs): filter to only last 7 days
+    // For quarterly investors (13F): use all data (represents latest filing)
+    List<StockChangeItem> filteredChanges;
+    if (widget.isDailyUpdater) {
+      filteredChanges = _filterToRecent7Days(widget.stockChanges);
+    } else {
+      // 13F filers: use all changes (they represent the latest filing period)
+      filteredChanges = widget.stockChanges;
+    }
+
+    // Separate filtered changes into buys and sells, then aggregate by ticker
+    // This combines multiple trades of the same stock into one entry with date range
+    final rawBuys = filteredChanges
         .where((c) => c.changeType == 'NEW' || c.changeType == 'ADDED')
-        .toList()
-      ..sort((a, b) =>
-          _parseAbsShares(b.sharesDelta).compareTo(_parseAbsShares(a.sharesDelta)));
-
-    final sells = widget.stockChanges
+        .toList();
+    final rawSells = filteredChanges
         .where((c) => c.changeType == 'REDUCED' || c.changeType == 'SOLD_OUT')
-        .toList()
-      ..sort((a, b) =>
-          _parseAbsShares(b.sharesDelta).compareTo(_parseAbsShares(a.sharesDelta)));
-
-    // Add rank to each item (1-indexed)
-    final topBuys = buys.take(5).toList().asMap().entries
-        .map((e) => e.value.copyWithRank(e.key + 1))
-        .toList();
-    final topSells = sells.take(5).toList().asMap().entries
-        .map((e) => e.value.copyWithRank(e.key + 1))
         .toList();
 
-    // Remaining items (buys after top 5 + sells after top 5), sorted by abs delta
-    // These items get ranks starting at 6
-    final restBuys = buys.skip(5).toList().asMap().entries
-        .map((e) => e.value.copyWithRank(e.key + 6))
+    // Aggregate transactions by ticker (e.g., BLSH traded on Feb 4, 5, 6 -> one entry)
+    final aggregatedBuys = _aggregateByTicker(rawBuys);
+    final aggregatedSells = _aggregateByTicker(rawSells);
+
+    // Sort by: 1) Transaction size (biggest first), 2) Most recent date
+    final allBuys = aggregatedBuys
+      ..sort((a, b) {
+          // Sort by transaction size first (biggest first)
+          final sizeCompare = _parseAbsShares(b.sharesDelta).compareTo(_parseAbsShares(a.sharesDelta));
+          if (sizeCompare != 0) return sizeCompare;
+          // Then by date (most recent first)
+          return b.rawDate.compareTo(a.rawDate);
+        });
+
+    final allSells = aggregatedSells
+      ..sort((a, b) {
+          // Sort by transaction size first (biggest first)
+          final sizeCompare = _parseAbsShares(b.sharesDelta).compareTo(_parseAbsShares(a.sharesDelta));
+          if (sizeCompare != 0) return sizeCompare;
+          // Then by date (most recent first)
+          return b.rawDate.compareTo(a.rawDate);
+        });
+
+    // Top 5 buys and top 5 sells with rank for AI reasoning access control
+    // Rank 1-5 = free tier can access AI reasoning
+    // Rank 6+ = paid tier only
+    final topBuys = allBuys.take(5).toList().asMap().entries
+        .map((e) => e.value.copyWithRank(e.key + 1))
         .toList();
-    final restSells = sells.skip(5).toList().asMap().entries
-        .map((e) => e.value.copyWithRank(e.key + 6))
+    final topSells = allSells.take(5).toList().asMap().entries
+        .map((e) => e.value.copyWithRank(e.key + 1))
         .toList();
-    final rest = [...restBuys, ...restSells]
-      ..sort((a, b) =>
-          _parseAbsShares(b.sharesDelta).compareTo(_parseAbsShares(a.sharesDelta)));
+
+    // Remaining transactions (rank 6+, requires paid plan for AI reasoning)
+    final restBuys = allBuys.skip(5).toList().asMap().entries
+        .map((e) => e.value.copyWithRank(e.key + 6))  // Rank starts at 6
+        .toList();
+    final restSells = allSells.skip(5).toList().asMap().entries
+        .map((e) => e.value.copyWithRank(e.key + 6))  // Rank starts at 6
+        .toList();
+
+    final restCount = restBuys.length + restSells.length;
+
+    // Compute dynamic subtitle based on investor type
+    final String subtitle;
+    if (widget.isDailyUpdater) {
+      final dateRange = _computeSubtitle(filteredChanges);
+      subtitle = dateRange.isNotEmpty ? 'Past week ($dateRange)' : 'Past week';
+    } else if (widget.isQuarterlyUpdater) {
+      final dateRange = _computeSubtitle(filteredChanges);
+      subtitle = dateRange.isNotEmpty ? 'Latest 13F filing ($dateRange)' : 'Latest 13F filing';
+    } else {
+      subtitle = l10n.last30Days;
+    }
 
     return _ExpandableSection(
-      title: l10n?.holdingsChanges ?? 'Holdings Changes',
+      title: l10n.holdingsChanges,
       icon: Icons.swap_vert,
       isExpanded: widget.isExpanded,
       onToggle: widget.onToggle,
-      subtitle: l10n?.last30Days ?? 'Last 30 days',
+      subtitle: subtitle,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1034,7 +1284,7 @@ class _HoldingsChangesSectionState extends ConsumerState<_HoldingsChangesSection
               borderRadius: BorderRadius.circular(4),
             ),
             child: Text(
-              l10n?.nChanges(widget.stockChanges.length) ?? '${widget.stockChanges.length} changes',
+              l10n.nChanges(filteredChanges.length),
               style: const TextStyle(
                 color: AppColors.primary,
                 fontSize: 11,
@@ -1051,12 +1301,16 @@ class _HoldingsChangesSectionState extends ConsumerState<_HoldingsChangesSection
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
             )
-          : widget.stockChanges.isEmpty
+          : filteredChanges.isEmpty
               ? Padding(
                   padding: const EdgeInsets.all(24),
                   child: Center(
                     child: Text(
-                      l10n?.noChangesLast30Days ?? 'No changes in the last 30 days',
+                      widget.isDailyUpdater
+                          ? 'No changes in the past week'
+                          : widget.isQuarterlyUpdater
+                              ? 'No changes in latest 13F filing'
+                              : l10n.noChangesLast30Days,
                       style: const TextStyle(
                         color: AppColors.textTertiary,
                         fontSize: 13,
@@ -1067,17 +1321,29 @@ class _HoldingsChangesSectionState extends ConsumerState<_HoldingsChangesSection
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Top Buys
+                    // Top 5 Buys
                     if (topBuys.isNotEmpty) ...[
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          l10n?.topBuys ?? 'Top Buys',
-                          style: const TextStyle(
-                            color: AppColors.success,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          children: [
+                            Text(
+                              l10n.topBuys,
+                              style: const TextStyle(
+                                color: AppColors.success,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '(${allBuys.length} total)',
+                              style: const TextStyle(
+                                color: AppColors.textTertiary,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       ...topBuys.map((item) => _SelectableStockCard(
@@ -1086,25 +1352,35 @@ class _HoldingsChangesSectionState extends ConsumerState<_HoldingsChangesSection
                             isSelectMode: isSelectMode,
                             isSelected: selectedTickers.contains(item.uniqueKey),
                             onToggleSelection: () => _toggleSelection(item.uniqueKey),
-                            isFlipped:
-                                widget.flippedStockCards.contains(item.ticker),
-                            onToggleFlip: () =>
-                                widget.onToggleStockFlip(item.ticker),
+                            isFlipped: widget.flippedStockCards.contains(item.ticker),
+                            onToggleFlip: () => widget.onToggleStockFlip(item.ticker),
                           )),
                       const SizedBox(height: 12),
                     ],
 
-                    // Top Sells
+                    // Top 5 Sells
                     if (topSells.isNotEmpty) ...[
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          l10n?.topSells ?? 'Top Sells',
-                          style: const TextStyle(
-                            color: AppColors.error,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          children: [
+                            Text(
+                              l10n.topSells,
+                              style: const TextStyle(
+                                color: AppColors.error,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '(${allSells.length} total)',
+                              style: const TextStyle(
+                                color: AppColors.textTertiary,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       ...topSells.map((item) => _SelectableStockCard(
@@ -1113,59 +1389,125 @@ class _HoldingsChangesSectionState extends ConsumerState<_HoldingsChangesSection
                             isSelectMode: isSelectMode,
                             isSelected: selectedTickers.contains(item.uniqueKey),
                             onToggleSelection: () => _toggleSelection(item.uniqueKey),
-                            isFlipped:
-                                widget.flippedStockCards.contains(item.ticker),
-                            onToggleFlip: () =>
-                                widget.onToggleStockFlip(item.ticker),
+                            isFlipped: widget.flippedStockCards.contains(item.ticker),
+                            onToggleFlip: () => widget.onToggleStockFlip(item.ticker),
                           )),
                     ],
 
-                    // Remaining changes (folded)
-                    if (rest.isNotEmpty) ...[
+                    // Remaining transactions (folded by default, requires Pro for AI reasoning)
+                    if (restCount > 0) ...[
                       const SizedBox(height: 8),
                       InkWell(
-                        onTap: () =>
-                            setState(() => _showRest = !_showRest),
+                        onTap: () => setState(() {
+                          _isRestExpanded = !_isRestExpanded;
+                        }),
                         borderRadius: BorderRadius.circular(6),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                          decoration: BoxDecoration(
+                            color: AppColors.backgroundAlt,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: AppColors.border),
+                          ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(
-                                _showRest
-                                    ? Icons.expand_less
-                                    : Icons.expand_more,
+                                _isRestExpanded ? Icons.expand_less : Icons.expand_more,
                                 color: AppColors.textSecondary,
-                                size: 20,
+                                size: 18,
                               ),
-                              const SizedBox(width: 4),
+                              const SizedBox(width: 6),
                               Text(
-                                _showRest
-                                    ? (l10n?.hideMoreChanges(rest.length) ?? 'Hide ${rest.length} more changes')
-                                    : (l10n?.showMoreChanges(rest.length) ?? 'Show ${rest.length} more changes'),
+                                _isRestExpanded
+                                    ? 'Hide $restCount more transactions'
+                                    : 'Show $restCount more transactions',
                                 style: const TextStyle(
                                   color: AppColors.textSecondary,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: AppColors.warning.withValues(alpha: 0.1),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.lock_outline,
+                                      size: 10,
+                                      color: AppColors.warning,
+                                    ),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      'Pro',
+                                      style: TextStyle(
+                                        color: AppColors.warning,
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
                         ),
                       ),
-                      if (_showRest)
-                        ...rest.map((item) => _SelectableStockCard(
-                              investorId: widget.investorId,
-                              item: item,
-                              isSelectMode: isSelectMode,
-                              isSelected: selectedTickers.contains(item.uniqueKey),
-                              onToggleSelection: () => _toggleSelection(item.uniqueKey),
-                              isFlipped: widget.flippedStockCards
-                                  .contains(item.ticker),
-                              onToggleFlip: () =>
-                                  widget.onToggleStockFlip(item.ticker),
-                            )),
+                      if (_isRestExpanded) ...[
+                        const SizedBox(height: 8),
+                        // Remaining buys
+                        if (restBuys.isNotEmpty) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6, top: 4),
+                            child: Text(
+                              'More Buys',
+                              style: TextStyle(
+                                color: AppColors.success.withValues(alpha: 0.7),
+                                fontSize: 10,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                          ...restBuys.map((item) => _SelectableStockCard(
+                                investorId: widget.investorId,
+                                item: item,
+                                isSelectMode: isSelectMode,
+                                isSelected: selectedTickers.contains(item.uniqueKey),
+                                onToggleSelection: () => _toggleSelection(item.uniqueKey),
+                                isFlipped: widget.flippedStockCards.contains(item.ticker),
+                                onToggleFlip: () => widget.onToggleStockFlip(item.ticker),
+                              )),
+                        ],
+                        // Remaining sells
+                        if (restSells.isNotEmpty) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6, top: 8),
+                            child: Text(
+                              'More Sells',
+                              style: TextStyle(
+                                color: AppColors.error.withValues(alpha: 0.7),
+                                fontSize: 10,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                          ...restSells.map((item) => _SelectableStockCard(
+                                investorId: widget.investorId,
+                                item: item,
+                                isSelectMode: isSelectMode,
+                                isSelected: selectedTickers.contains(item.uniqueKey),
+                                onToggleSelection: () => _toggleSelection(item.uniqueKey),
+                                isFlipped: widget.flippedStockCards.contains(item.ticker),
+                                onToggleFlip: () => widget.onToggleStockFlip(item.ticker),
+                              )),
+                        ],
+                      ],
                     ],
 
                     // Selection action bar
