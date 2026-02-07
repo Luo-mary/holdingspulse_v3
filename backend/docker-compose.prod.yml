@@ -44,8 +44,8 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - JWT_SECRET_KEY=dev-secret-key-change-in-production
       - AI_PROVIDER=gemini
-      - AI_MODEL=gemini-2.0-flash
-      - GEMINI_MODEL=gemini-2.0-flash
+      - AI_MODEL=gemini-3-flash-preview
+      - GEMINI_MODEL=gemini-3-flash-preview
       # Add your API keys here for testing
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - CORS_ORIGINS=http://localhost:3000,http://localhost:8080

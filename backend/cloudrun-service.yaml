@@ -69,9 +69,9 @@ spec:
             - name: AI_PROVIDER
               value: "gemini"
             - name: AI_MODEL
-              value: "gemini-2.0-flash"
+              value: "gemini-3-flash-preview"   #"gemini-2.0-flash"
             - name: GEMINI_MODEL
-              value: "gemini-2.0-flash"
+              value: "gemini-3-flash-preview" #"gemini-2.0-flash"
 
             # App configuration
             - name: DEBUG

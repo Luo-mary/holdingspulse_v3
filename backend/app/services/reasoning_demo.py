@@ -131,9 +131,9 @@ async def call_gemini_6pillar(
 
     # Create model with system instruction
     # Note: google_search_retrieval is NOT compatible with JSON response mode
-    # Using gemini-2.0-flash without search grounding
+    # Using gemini-3-flash-preview without search grounding
     model = genai.GenerativeModel(
-        model_name="models/gemini-2.0-flash",
+        model_name="models/gemini-3-flash-preview",
         system_instruction=system_instruction,
         generation_config=genai.GenerationConfig(
             response_mime_type="application/json",

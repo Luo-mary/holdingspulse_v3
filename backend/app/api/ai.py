@@ -1399,7 +1399,7 @@ async def get_gemini_capabilities():
         "hackathon": "Gemini 3 Global Hackathon 2026",
         "project": "WhyTheyBuy - AI-Powered Institutional Holdings Tracker",
         "gemini_integration": {
-            "model": "gemini-2.0-flash",
+            "model": "gemini-3-flash-preview",
             "features_used": [
                 {
                     "name": "Text Generation with Structured Output",

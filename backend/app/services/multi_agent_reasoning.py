@@ -368,7 +368,7 @@ async def call_gemini_multi_agent(query: str, language: str = DEFAULT_LANGUAGE) 
         logger.info(f"       [GEMINI] Generating response in {get_language_name(language)}")
 
     model = genai.GenerativeModel(
-        model_name="models/gemini-2.0-flash",
+        model_name="models/gemini-3-flash-preview",
         system_instruction=system_instruction,
         generation_config=genai.GenerationConfig(
             response_mime_type="application/json",
@@ -377,7 +377,7 @@ async def call_gemini_multi_agent(query: str, language: str = DEFAULT_LANGUAGE) 
         ),
     )
 
-    logger.info("       [GEMINI] Sending request to gemini-2.0-flash...")
+    logger.info("       [GEMINI] Sending request to gemini-3-flash-preview...")
     logger.info(f"       [GEMINI] Query length: {len(query)} chars")
 
     # Run in thread pool for async compatibility

@@ -84,9 +84,9 @@ class Settings(BaseSettings):
 
     # AI Settings
     ai_provider: str = "gemini"  # gemini, openai, or anthropic
-    ai_model: str = "gemini-2.0-flash"  # Default Gemini 3 model
+    ai_model: str = "gemini-3-flash-preview"  # Default Gemini 3 model - "gemini-2.0-flash"
     gemini_api_key: Optional[str] = None
-    gemini_model: str = "gemini-2.0-flash"  # Gemini 3 model for multimodal
+    gemini_model: str = "gemini-3-flash-preview"  # Gemini 3 model for multimodal
 
     # Cloud Storage (for file uploads in production)
     gcs_bucket_name: Optional[str] = None

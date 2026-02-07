@@ -77,8 +77,8 @@ gcloud run deploy $SERVICE_NAME \
     --set-env-vars="REDIS_HOST=$REDIS_HOST" \
     --set-env-vars="REDIS_PORT=6379" \
     --set-env-vars="AI_PROVIDER=gemini" \
-    --set-env-vars="AI_MODEL=gemini-2.0-flash" \
-    --set-env-vars="GEMINI_MODEL=gemini-2.0-flash" \
+    --set-env-vars="AI_MODEL=gemini-3-flash-preview" \
+    --set-env-vars="GEMINI_MODEL=gemini-3-flash-preview" \
     --set-env-vars="DEBUG=false" \
     --set-secrets="JWT_SECRET_KEY=jwt-secret-key:latest" \
     --set-secrets="DB_PASS=db-password:latest" \

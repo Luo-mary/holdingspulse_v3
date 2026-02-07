@@ -445,7 +445,7 @@ ACCESS_TOKEN_EXPIRE_MINUTES=30
 # AI (Gemini 3 is primary)
 GEMINI_API_KEY=your-gemini-api-key          # Required
 AI_PROVIDER=gemini
-AI_MODEL=gemini-2.0-flash
+AI_MODEL=gemini-3-flash-preview  #gemini-2.0-flash
 OPENAI_API_KEY=sk-...                        # Optional fallback
 ANTHROPIC_API_KEY=sk-ant-...                 # Optional fallback
 

@@ -11,20 +11,32 @@ This guide walks you through deploying the WhyTheyBuy application on Google Clou
                                       
   1. Set up GCP infrastructure:       
   cd backend                          
-  GCP_PROJECT_ID=your-project         
-  ./scripts/gcp_setup.sh              
+  GCP_PROJECT_ID=gen-lang-client-0407120714 ./scripts/gcp_setup.sh              
   2. Update secrets in Secret Manager:
-    - gemini-api-key - Your Gemini API
-   key                                
-    - stripe-secret-key - Stripe      
-  secret key                          
-    - Others as needed                
+    - gemini-api-key - Your Gemini API key                                
+    - stripe-secret-key - Stripe secret key                          
+    - Others as needed  
+
+  # Update Gemini API key (read from your .env or paste directly)                            
+  echo -n "AIzaSyBDUK0RVRzzrAbZxlaLOJsjC7Ju6NAA4eE" | gcloud secrets versions add gemini-api-key --data-file=- --project=$PROJECT_ID                                                                      
+                                                                                             
+  # Update Stripe secret key (if using payments)                                             
+  echo -n "YOUR_STRIPE_SECRET_KEY" | gcloud secrets versions add stripe-secret-key           
+  --data-file=- --project=$PROJECT_ID                                                        
+                                                                                             
+  # Update Stripe webhook secret (if using payments)                                         
+  echo -n "YOUR_STRIPE_WEBHOOK_SECRET" | gcloud secrets versions add stripe-webhook-secret   
+  --data-file=- --project=$PROJECT_ID                                                        
+                                                                                             
+  # Update SendGrid API key (if using email)                                                 
+  echo -n "YOUR_SENDGRID_API_KEY" | gcloud secrets versions add sendgrid-api-key             
+  --data-file=- --project=$PROJECT_ID  
+
+
   3. Deploy to Cloud Run:             
-  GCP_PROJECT_ID=your-project         
-  ./scripts/deploy.sh                 
+  GCP_PROJECT_ID=gen-lang-client-0407120714 ./scripts/deploy.sh                 
   4. Build and deploy frontend:       
-  cd frontend                         
-  flutter build web --release \       
+  cd frontend flutter build web --release \       
     --dart-define=API_BASE_URL=https:/
   /your-cloud-run-url \               
                                       
@@ -335,8 +347,8 @@ gcloud run deploy whytheybuy-api \
     --set-env-vars="REDIS_HOST=$REDIS_HOST" \
     --set-env-vars="REDIS_PORT=6379" \
     --set-env-vars="AI_PROVIDER=gemini" \
-    --set-env-vars="AI_MODEL=gemini-2.0-flash" \
-    --set-env-vars="GEMINI_MODEL=gemini-2.0-flash" \
+    --set-env-vars="AI_MODEL=gemini-3-flash-preview" \
+    --set-env-vars="GEMINI_MODEL=gemini-3-flash-preview" \
     --set-env-vars="DEBUG=false" \
     --set-secrets="JWT_SECRET_KEY=jwt-secret-key:latest" \
     --set-secrets="DB_PASS=db-password:latest" \
