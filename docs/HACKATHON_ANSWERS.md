@@ -1,4 +1,4 @@
-# WhyTheyBuy — Hackathon Submission
+# WhyTheyBuy 
 
 **Gemini 3 Global Hackathon 2026**
 
@@ -11,7 +11,6 @@ WhyTheyBuy was inspired by a simple gap in modern markets: visibility is high, b
 As investing becomes increasingly light-asset and information-driven, more retail investors can observe public disclosures, portfolio changes, and market moves. But the reasoning behind those decisions remains hard to interpret. While professional investors often rely on dedicated research workflows and expensive tooling, most individuals are left with fragmented information and little context. 
 
 This gap between visibility and comprehension motivates our project. WhyTheyBuy aims to **democratize investment understanding**: not by enabling copy-trading, but by turning portfolio changes into an educational, evidence-based reasoning experience that helps users build critical thinking rather than blindly following “smart money”.
-
 
 ---
 
@@ -101,18 +100,7 @@ At the AI layer, we implement a sequential multi-agent prompting workflow (six r
 - Structured text generation for compliance-aware summaries
 - Multimodal vision for chart/document analysis
 - Multi-image comparison for portfolio before/after analysis
-- Enhanced reasoning for pattern detection
-
-### Architecture
-
-We built a **pluggable adapter framework** that normalizes data from multiple disclosure sources:
-
-- **ETF Holdings** — Daily CSV from ARK
-- **SEC 13F Filings** — Quarterly via EDGAR
-- **N-PORT Filings** — Mutual funds
-- **Custom Adapters** — Extensible for new sources
-
-**Data Flow:** `Ingestion → Diff Engine → AI Summary Generation → Notification Engine`
+- Enhanced reasoning for holdings change analysis
 
 ---
 
@@ -159,7 +147,6 @@ Beyond technical execution, we focused on product value: reducing the time-to-un
 
 5. **Cross-Platform Excellence** — One Flutter codebase powers Web, iOS, and Android with a consistent, premium experience, ensuring accessibility across all devices.
 
-
 ---
 
 ## What we learned
@@ -179,23 +166,18 @@ Beyond technical execution, we focused on product value: reducing the time-to-un
 ## What's next for WhyTheyBuy
 
 ### Near-Term (Months 1-6)
-- Push notifications (FCM) for real-time alerts
-- Dark mode
 - Expanded investor coverage (100+ institutions)
-
-### Medium-Term (Months 7-12)
-- Real-time price updates via WebSocket
-- Custom alerts (price targets, position size thresholds)
-- Social features (share reports, comments)
 - Better multi-language support
 
+### Medium-Term (Months 7-12)
+- Custom alerts (price targets, position size thresholds)
+- Social features (share reports, comments)
+
 ### Long-Term Vision
-- Become the world's leading **investor holdings transparency platform**
-- Open API platform for developers
 - Community-driven research and discussions
 - International market expansion (EU, Asia)
 
-### Reference
+---
 
 ## Design Inspiration & References
 
