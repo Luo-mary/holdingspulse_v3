@@ -95,7 +95,7 @@ The goal is not to guide actions, but to make complex investment decisions inter
 | **ORM & Auth** | SQLAlchemy 2.0 • JWT + bcrypt • Stripe (Payments) |
 | **AI Core** | Gemini 3 API (primary) |
 
-添加multi-agent 名词
+At the AI layer, we implement a sequential multi-agent prompting workflow (six role-based perspectives) to enforce structure, cross-reference consistency, and compliance constraints.
 
 **Gemini 3 Capabilities Used:**
 - Structured text generation for compliance-aware summaries
@@ -116,7 +116,7 @@ We built a **pluggable adapter framework** that normalizes data from multiple di
 
 ---
 
-把这个弄得更加学术一点
+Below we summarize key engineering and research-oriented challenges, framed as constraints, trade-offs, and reliability considerations.
 
 ## Challenges we ran into
 
@@ -143,8 +143,9 @@ Gemini 3's reasoning capability is solid, but achieving consistent, high-quality
 
 ## Accomplishments that we're proud of
 
-我只用google的生态
-我们完全模仿了top -level 投资机构的工作和分析模式，我们探索AI去模仿顶级机构的研究方式。AI是否能够替代普通投资机构研究者。商业价值。添加数据。缩短了分析时间。
+We built WhyTheyBuy intentionally within the Google ecosystem, using Gemini 3 as the core reasoning engine and grounding explanations in public, verifiable sources. Our goal is to reproduce the structure of top-tier institutional research workflows, turning portfolio-change observations into a transparent, evidence-linked reasoning process that helps users learn faster and with more context.
+
+Beyond technical execution, we focused on product value: reducing the time-to-understanding for disclosed holdings changes while keeping explanations compliant, balanced, and explicit about uncertainty.
 
 
 1. **Full Gemini 3 Multimodal Integration** — We leverage text generation, vision analysis, multi-image comparison, AND enhanced reasoning — demonstrating the full breadth of Gemini 3's capabilities.
@@ -154,8 +155,6 @@ Gemini 3's reasoning capability is solid, but achieving consistent, high-quality
 3. **Generic Investor Framework** — Our system supports ANY investor type (ETFs, hedge funds, family offices, pension funds, individuals) through a pluggable adapter architecture.
 
 4. **Cross-Platform Excellence** — One Flutter codebase powers Web, iOS, and Android with a consistent, premium experience.
-
-前端和后端都是ready
 
 5. **Production-Ready Backend** — Fully containerized with Docker Compose, complete with Celery workers, background job scheduling, and email notifications.
 
