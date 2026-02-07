@@ -22,9 +22,10 @@ WhyTheyBuy is a reasoning-first application that explains **why** portfolio posi
 
 1. **Reasoning-first, not chat-first** Focuses on post-hoc explanations instead of predictions, signals, or investment advice.
 
-2. **Multimodal evidence selection & distillation** Filters and constrains reasoning to relevant public evidence to reduce noise and hallucinations. Designed to incorporate multiple data modalities when available, such as earnings-call snippets, slides, or charts, to enrich contextual explanations.
+2. **Multimodal evidence selection & distillation** Filters and constrains reasoning to relevant public evidence to reduce noise and hallucinations. Designed to incorporate multiple data modalities when available, such as earnings-call snippets, slides, or charts, to enrich contextual explanations. Uses Gemini 3's vision capabilities to analyze uploaded financial charts, SEC filings, and documents — extracting insights from visual data.
 
 3. **Research-informed design** Adopts a role-based, multi-agent reasoning structure inspired by recent top-tier academic work ( MIT & UCLA, “TradingAgents: Multi-Agents LLM Financial Trading Framework”, arXiv:2412.20138.), adapted for explanation and education rather than trading execution.
+
 
 **WhyTheyBuy** is a cross-platform app (Web + iOS + Android) that:
 
@@ -35,7 +36,7 @@ Monitors and summarizes portfolio changes of famous investors like Warren Buffet
   - **REDUCED**  Decreased existing positions
   - **SOLD OUT**  Completely exited positions
 
-### 2. Explains the "Why" (6-PILLAR framework)
+### 2. Multi-Agent Reasoning Design (6-PILLAR framework)
 
 Rather than producing a flat summary, WhyTheyBuy generates explanations through a **structured, sequential reasoning process**.
 
@@ -63,17 +64,6 @@ The reasoning follows a constrained, role-based workflow:
 
 This layered structure allows users to see **how explanations are formed**, not just the final conclusion—turning portfolio changes into an interpretable learning experience rather than a trading signal.
 
-
-### 3. Visual Financial Analysis
-Uses Gemini 3's vision capabilities to analyze uploaded financial charts, SEC filings, and documents — extracting insights from visual data.
-
-### 4. Transparency Scoring
-Every investor gets a transparency score (0-100) based on disclosure frequency, reporting delay, data granularity, and source reliability.
-This score is descriptive and informational, not a quality judgment or investment recommendation.
-
-### 5. Personalized Watchlists & Alerts
-Users can follow their favorite investors and receive email notifications on holdings changes.
-
 The goal is not to guide actions, but to make complex investment decisions interpretable—shifting users from reaction to understanding.
 
 ---
@@ -85,11 +75,9 @@ The goal is not to guide actions, but to make complex investment decisions inter
 | Layer | Technology |
 |-------|------------|
 | **Frontend** | Flutter 3.16+ (cross-platform for Web, iOS, Android) |
-| **State Management** | Riverpod • go_router • Dio • fl_chart |
 | **Backend** | FastAPI (Python 3.11+) |
 | **Database** | PostgreSQL 15+ • Redis 7+ (Cache/Queue) • Celery (Tasks) |
-| **ORM & Auth** | SQLAlchemy 2.0 • JWT + bcrypt • Stripe (Payments) |
-| **AI Core** | Gemini 3 API (primary) |
+| **AI Core** | Gemini 3 API (primary) • GCP • Google SDK |
 
 At the AI layer, we implement a sequential multi-agent prompting workflow (six role-based perspectives) to enforce structure, cross-reference consistency, and compliance constraints.
 
@@ -99,17 +87,6 @@ At the AI layer, we implement a sequential multi-agent prompting workflow (six r
 - Multi-image comparison for portfolio before/after analysis
 - Enhanced reasoning for holdings change analysis
 
-### Architecture
-
-We built a **pluggable adapter framework** that normalizes data from multiple disclosure sources:
-
-- **ETF Holdings** — Daily CSV from ARK
-- **SEC 13F Filings** — Quarterly via EDGAR
-- **N-PORT Filings** — Mutual funds
-- **Custom Adapters** — Extensible for new sources
-
-**Data Flow:** `Ingestion → Diff Engine → AI Summary Generation → Notification Engine`  
-
 ---
 
 Below we summarize key engineering and research-oriented challenges, framed as constraints, trade-offs, and reliability considerations.
@@ -117,23 +94,31 @@ Below we summarize key engineering and research-oriented challenges, framed as c
 ## Challenges we ran into
 
 ### 1. Compliance-First AI Design
-Financial regulations require extreme care. We had to engineer prompts that:
-- Never give investment advice
-- Use hypothetical language only ("may", "could", "based on disclosed filings")
-- Cap confidence levels (never claim "high" confidence)
-- Reject forbidden advisory phrases
-- Include mandatory disclaimers in every response
+Financial regulations require extreme care. We had to engineer prompts that strictly adhere to compliance rules while maintaining utility:
+- **Forbidden Phrase Detection**: Automatically rejecting advisory phrases and ensuring mandatory disclaimers.
+- **Hypothetical Framing**: Enforcing language like "may" or "could" instead of definitive predictions.
+- **Confidence Capping**: Never claiming "high" confidence to avoid misleading users.
+- **Mandatory Unknown Declarations**: Explicitly stating when information is unavailable rather than hallucinating.
 
-### 2. Multi-Source Data Normalization
-Different disclosure types (ETF daily vs. 13F quarterly) have vastly different formats, frequencies, and completeness. Building a generic framework that handles all these elegantly was complex.
+### 2. Fine-Tuning Reasoning Quality
+Gemini 3's reasoning capability is solid, but achieving consistent, high-quality institutional analysis required significant effort:
+- **Hallucination Reduction**: Using multi-agent cross-checks to validate findings against cited evidence.
+- **Structured Output**: Constraining responses to the 6-PILLAR framework for consistency.
+- **Traceability**: Ensuring every claim is backed by clear, referenceable evidence from filings or charts.
+- **Balancing Detail**: Tuning the model to provide depth without overwhelming the user.
 
-### 3. Fine-Tuning Reasoning Quality
-Gemini 3's reasoning capability is solid, but achieving consistent, high-quality outputs required significant prompt engineering:
-- Ensuring hypothetical framing in every response
-- Balancing detail with conciseness
-- Capping confidence appropriately
-- Validating evidence traceability in outputs
-- Handling edge cases gracefully
+### 3. Multi-Source Data Normalization
+Integrating diverse financial data sources into a unified schema was a major engineering hurdle:
+- **Format Variety**: Handling everything from daily CSVs (ARK) to quarterly XML filings (SEC 13F).
+- **Frequency Mismatch**: reconciling real-time logic with 45-day reporting delays.
+- **Entity Resolution**: solving CUSIP-to-ticker mapping challenges across different reporting standards.
+
+### 4. GCP Deployment Complexity                                                     
+Deploying a secure, scalable fintech app involved navigating complex cloud infrastructure:
+- **Secure Connections**: Managing Cloud SQL Connector vs direct connection modes.                             
+- **Secret Management**: deeply integrating Secret Manager with local env var fallbacks.                          
+- **Network Isolation**: Configuring VPC Connectors for private database access.                                      
+- **Database Migrations**: Handling dual database URLs (async for app, sync for Alembic).
 
 ---
 
