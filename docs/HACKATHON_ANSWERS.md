@@ -8,6 +8,8 @@
 
 The inspiration for WhyTheyBuy came from a fundamental problem in financial markets: **information asymmetry**. While institutional investors and professionals have systematic tools (like Bloomberg terminals costing $20K+/year) to track what prominent investors are buying and selling, retail investors are left in the dark.
 
+大公司有很强的市场调研和分析能力。散户没有。所以散户很难跟上大公司的步伐。我们想让散户也能跟上大公司的步伐。
+
 We asked ourselves: *What if every investor could transparently understand why notable institutions and investors make the decisions they do?* The vision is to **democratize investment understanding** — not to enable copy-trading, but to educate and inform. We wanted to help people develop critical thinking about investment data rather than blindly following the "smart money."
 
 **The most important part of long-term investment is not about timing — it's about going in the right direction.**
@@ -17,6 +19,8 @@ We asked ourselves: *What if every investor could transparently understand why n
 ## What it does
 
 WhyTheyBuy is a platform focused on **education for long-term investment strategy** by reasoning the holding changes of "smart money" using Gemini 3 LLM — which combines deep searching capability, deep reasoning capability, multi-modal analysis, and real-time data processing.
+
+加粗，并且给出例子deep searching capability, deep reasoning capability, multi-modal analysis, and real-time data processing.
 
 **WhyTheyBuy** is a cross-platform app (Web + iOS + Android) that:
 
