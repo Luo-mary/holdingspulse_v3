@@ -6,21 +6,29 @@
 
 ## Inspiration
 
-The inspiration for WhyTheyBuy came from a fundamental problem in financial markets: **information asymmetry**. While institutional investors and professionals have systematic tools (like Bloomberg terminals costing $20K+/year) to track what prominent investors are buying and selling, retail investors are left in the dark.
+WhyTheyBuy was inspired by a simple gap in modern markets: visibility is high, but understanding is low.
 
-大公司有很强的市场调研和分析能力。散户没有。所以散户很难跟上大公司的步伐。我们想让散户也能跟上大公司的步伐。
+As investing becomes increasingly light-asset and information-driven, more retail investors can observe public disclosures, portfolio changes, and market moves. But the reasoning behind those decisions remains hard to interpret. While professional investors often rely on dedicated research workflows and expensive tooling, most individuals are left with fragmented information and little context. 
 
-We asked ourselves: *What if every investor could transparently understand why notable institutions and investors make the decisions they do?* The vision is to **democratize investment understanding** — not to enable copy-trading, but to educate and inform. We wanted to help people develop critical thinking about investment data rather than blindly following the "smart money."
+This gap between visibility and comprehension motivates our project. WhyTheyBuy aims to **democratize investment understanding**: not by enabling copy-trading, but by turning portfolio changes into an educational, evidence-based reasoning experience that helps users build critical thinking rather than blindly following “smart money”.
 
-**The most important part of long-term investment is not about timing — it's about going in the right direction.**
 
 ---
 
 ## What it does
 
-WhyTheyBuy is a platform focused on **education for long-term investment strategy** by reasoning the holding changes of "smart money" using Gemini 3 LLM — which combines deep searching capability, deep reasoning capability, multi-modal analysis, and real-time data processing.
+WhyTheyBuy is a reasoning-first application that explains **why** portfolio positions may have changed, rather than predicting what to buy or sell. It uses **Google Gemini 3**, which combines deep searching capability, deep reasoning capability, multi-modal analysis, and real-time data processing. It works by transforming observed portfolio changes into a structured reasoning workflow, grounded in public information and constrained by explicit explanation rules.
 
-加粗，并且给出例子deep searching capability, deep reasoning capability, multi-modal analysis, and real-time data processing.
+**Key capabilities:**
+
+1. Reasoning-first, not chat-first
+  Focuses on post-hoc explanations instead of predictions, signals, or investment advice.
+
+2. Multimodal evidence selection & distillation 
+  Filters and constrains reasoning to relevant public evidence to reduce noise and hallucinations. Designed to incorporate multiple data modalities when available, such as earnings-call snippets, slides, or charts, to enrich contextual explanations.
+
+3. Research-informed design  
+  Adopts a role-based, multi-agent reasoning structure inspired by recent top-tier academic work (e.g., *TradingAgents* by MIT researchers), adapted for explanation and education rather than trading execution.
 
 **WhyTheyBuy** is a cross-platform app (Web + iOS + Android) that:
 
@@ -32,15 +40,33 @@ Monitors and summarizes portfolio changes of famous investors like Warren Buffet
 - **SOLD OUT** — Completely exited positions
 
 ### 2. Explains the "Why"
-Using Gemini 3's multimodal AI, we analyze holdings changes and provide hypothetical explanations across four dimensions:
-- **Fundamental** — Business model, competitive advantages
-- **Technical** — Price momentum, support levels
-- **Sentiment** — Institutional positioning, analyst views
-- **News** — Recent catalysts, market events
 
-给出6 pillar：
-查看read me
-我们做这个项目是fill market gap
+Rather than producing a flat summary, WhyTheyBuy generates explanations through a **structured, sequential reasoning process**.
+
+Each explanation is built step by step, where later perspectives must explicitly reference and build upon earlier findings, ensuring internal consistency and reducing hallucination.
+
+The reasoning follows a constrained, role-based workflow:
+
+- **Fundamental foundation**  
+  Starts from financial reality: valuation metrics, earnings, margins, balance-sheet strength, and historical comparisons based on public filings and earnings reports.
+
+- **News & sentiment context**  
+  Incorporates recent news coverage and market sentiment, explicitly grounding interpretations in cited sources and identified themes.
+
+- **Market context**  
+  Analyzes sector performance, peer behavior, and macro conditions, referencing both fundamentals and news sentiment rather than treating them in isolation.
+
+- **Technical observation (non-predictive)**  
+  Examines price action, volume, and technical indicators strictly as observational signals, explicitly linked back to fundamentals and news context—never as forward-looking advice.
+
+- **Bull vs. Bear synthesis**  
+  Presents balanced arguments on both sides, where each point must trace back to specific findings from prior steps, avoiding one-sided narratives.
+
+- **Risk assessment (descriptive, not prescriptive)**  
+  Concludes with a synthesized risk view that aggregates concerns across all perspectives, clearly stating uncertainty and avoiding any recommendation or action guidance.
+
+This layered structure allows users to see **how explanations are formed**, not just the final conclusion—turning portfolio changes into an interpretable learning experience rather than a trading signal.
+
 
 ### 3. Visual Financial Analysis
 Uses Gemini 3's vision capabilities to analyze uploaded financial charts, SEC filings, and documents — extracting insights from visual data.
@@ -164,6 +190,15 @@ Gemini 3's reasoning capability is solid, but achieving consistent, high-quality
 - Open API platform for developers
 - Community-driven research and discussions
 - International market expansion (EU, Asia)
+
+### Reference
+
+## Design Inspiration & References
+
+Our multi-agent reasoning workflow is inspired by:
+Yijia Xiao, Edward Sun, Di Luo, Wei Wang, “TradingAgents: Multi-Agents LLM Financial Trading Framework”, arXiv:2412.20138.
+
+Our project focuses on *post-hoc, evidence-grounded reasoning* and user education rather than generating trading signals or executing trades.
 
 ---
 
