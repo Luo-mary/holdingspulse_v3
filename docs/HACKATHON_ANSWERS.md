@@ -143,20 +143,22 @@ Gemini 3's reasoning capability is solid, but achieving consistent, high-quality
 
 ## Accomplishments that we're proud of
 
-We built WhyTheyBuy intentionally within the Google ecosystem, using Gemini 3 as the core reasoning engine and grounding explanations in public, verifiable sources. Our goal is to reproduce the structure of top-tier institutional research workflows, turning portfolio-change observations into a transparent, evidence-linked reasoning process that helps users learn faster and with more context.
+We built WhyTheyBuy intentionally **within the Google ecosystem**, using Gemini 3 as the core reasoning engine and grounding explanations in public, verifiable sources. Our goal is to reproduce the structure of top-tier institutional research workflows, turning portfolio-change observations into a transparent, evidence-linked reasoning process that helps users learn faster and with more context.
 
 Beyond technical execution, we focused on product value: reducing the time-to-understanding for disclosed holdings changes while keeping explanations compliant, balanced, and explicit about uncertainty.
 
+### Key Achievements
 
-1. **Full Gemini 3 Multimodal Integration** — We leverage text generation, vision analysis, multi-image comparison, AND enhanced reasoning — demonstrating the full breadth of Gemini 3's capabilities.
+1. **Institutional-Grade Analysis, Democratized** — By leveraging Gemini 3's advanced reasoning capabilities, we replicate the analytical workflows used by top-tier investment agencies and research firms. What traditionally requires teams of analysts, expensive data terminals, and days of research can now be generated in seconds. This dramatically **reduces analysis time and complexity** while providing valuable, evidence-based insights that serve as a credible reference for individual investors and smaller institutions alike.
 
-2. **6-Pillar Institutional Reasoning Framework** — Our AI analyzes investments like a professional analyst, covering industry, product, fundamentals, sentiment, technicals, and synthesis.
+2. **Full Gemini 3 Multimodal Integration** — We leverage text generation, vision analysis, multi-image comparison, AND enhanced reasoning — demonstrating the full breadth of Gemini 3's capabilities in a production fintech application.
 
-3. **Generic Investor Framework** — Our system supports ANY investor type (ETFs, hedge funds, family offices, pension funds, individuals) through a pluggable adapter architecture.
+3. **6-Pillar Institutional Reasoning Framework** — Our AI analyzes investments like a professional analyst, covering fundamentals, news & sentiment, market context, technical observation, bull vs. bear synthesis, and risk assessment — mirroring the structured approach used by institutional research teams.
 
-4. **Cross-Platform Excellence** — One Flutter codebase powers Web, iOS, and Android with a consistent, premium experience.
+4. **Generic Investor Framework** — Our system supports ANY investor type (ETFs, hedge funds, family offices, pension funds, individuals) through a pluggable adapter architecture, making it scalable across diverse disclosure sources.
 
-5. **Production-Ready Backend** — Fully containerized with Docker Compose, complete with Celery workers, background job scheduling, and email notifications.
+5. **Cross-Platform Excellence** — One Flutter codebase powers Web, iOS, and Android with a consistent, premium experience, ensuring accessibility across all devices.
+
 
 ---
 
