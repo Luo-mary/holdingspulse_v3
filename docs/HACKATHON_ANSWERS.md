@@ -20,14 +20,11 @@ WhyTheyBuy is a reasoning-first application that explains **why** portfolio posi
 
 **Key capabilities:**
 
-1. Reasoning-first, not chat-first
-  Focuses on post-hoc explanations instead of predictions, signals, or investment advice.
+1. **Reasoning-first, not chat-first** Focuses on post-hoc explanations instead of predictions, signals, or investment advice.
 
-2. Multimodal evidence selection & distillation 
-  Filters and constrains reasoning to relevant public evidence to reduce noise and hallucinations. Designed to incorporate multiple data modalities when available, such as earnings-call snippets, slides, or charts, to enrich contextual explanations.
+2. **Multimodal evidence selection & distillation** Filters and constrains reasoning to relevant public evidence to reduce noise and hallucinations. Designed to incorporate multiple data modalities when available, such as earnings-call snippets, slides, or charts, to enrich contextual explanations.
 
-3. Research-informed design  
-  Adopts a role-based, multi-agent reasoning structure inspired by recent top-tier academic work (e.g., *TradingAgents* by MIT researchers), adapted for explanation and education rather than trading execution.
+3. **Research-informed design** Adopts a role-based, multi-agent reasoning structure inspired by recent top-tier academic work ( MIT & UCLA, “TradingAgents: Multi-Agents LLM Financial Trading Framework”, arXiv:2412.20138.), adapted for explanation and education rather than trading execution.
 
 **WhyTheyBuy** is a cross-platform app (Web + iOS + Android) that:
 
@@ -187,15 +184,6 @@ Beyond technical execution, we focused on product value: reducing the time-to-un
 ### Long-Term Vision
 - Community-driven research and discussions
 - International market expansion (EU, Asia)
-
----
-
-## Design Inspiration & References
-
-Our multi-agent reasoning workflow is inspired by:
-Yijia Xiao, Edward Sun, Di Luo, Wei Wang, “TradingAgents: Multi-Agents LLM Financial Trading Framework”, arXiv:2412.20138.
-
-Our project focuses on *post-hoc, evidence-grounded reasoning* and user education rather than generating trading signals or executing trades.
 
 ---
 
