@@ -144,26 +144,25 @@ Beyond technical execution, we focused on product value: reducing the time-to-un
 
 ## What we learned
 
-1. **Compliance drives innovation** — Constraints around financial advice forced us to build a more transparent, evidence-based AI system than we originally planned.
+1. **Simulating Top-Tier Investment Agencies with Gemini 3** — We are building a multi-agent AI investment research system to test whether institutional-grade investment reasoning can be replicated through a strict, sequential analytical workflow.
+If successful, this proves that professional investment reasoning is structured, reproducible, and scalable—not opaque or exclusive.
 
-2. **Gemini 3's vision capabilities are game-changing** — Being able to analyze SEC filing screenshots and financial charts opens entirely new use cases in fintech.
+2. **Compliance drives innovation** — Constraints around financial advice forced us to build a more transparent, evidence-based AI system than we originally planned.
 
-3. **Transparency builds trust** — Users appreciate knowing *why* data might be limited rather than receiving overconfident predictions.
+3. **Gemini 3's vision capabilities are game-changing** — Being able to analyze SEC filing screenshots and financial charts opens entirely new use cases in fintech.
 
 4. **Multi-modal AI requires careful orchestration** — Combining text, vision, and reasoning capabilities in a single user flow requires thoughtful architecture.
-
-5. **The 6-pillar framework is universally applicable** — Breaking down investment analysis into structured dimensions makes AI outputs more understandable and verifiable.
 
 ---
 
 ## What's next for WhyTheyBuy
 
-### Near-Term (Months 1-6)
+### Near-Term (Months 1-3)
 - Expanded investor coverage (100+ institutions)
 - Better multi-language support
 
-### Medium-Term (Months 7-12)
-- Custom alerts (price targets, position size thresholds)
+### Medium-Term (Months 4-6)
+- Custom alerts (position size thresholds)
 - Social features (share reports, comments)
 
 ### Long-Term Vision
