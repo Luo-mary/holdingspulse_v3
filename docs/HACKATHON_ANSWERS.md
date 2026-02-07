@@ -38,6 +38,10 @@ Using Gemini 3's multimodal AI, we analyze holdings changes and provide hypothet
 - **Sentiment** — Institutional positioning, analyst views
 - **News** — Recent catalysts, market events
 
+给出6 pillar：
+查看read me
+我们做这个项目是fill market gap
+
 ### 3. Visual Financial Analysis
 Uses Gemini 3's vision capabilities to analyze uploaded financial charts, SEC filings, and documents — extracting insights from visual data.
 
@@ -62,6 +66,8 @@ Users can follow their favorite investors and receive email notifications on hol
 | **ORM & Auth** | SQLAlchemy 2.0 • JWT + bcrypt • Stripe (Payments) |
 | **AI Core** | Gemini 3 API (primary) |
 
+添加multi-agent 名词
+
 **Gemini 3 Capabilities Used:**
 - Structured text generation for compliance-aware summaries
 - Multimodal vision for chart/document analysis
@@ -80,6 +86,8 @@ We built a **pluggable adapter framework** that normalizes data from multiple di
 **Data Flow:** `Ingestion → Diff Engine → AI Summary Generation → Notification Engine`
 
 ---
+
+把这个弄得更加学术一点
 
 ## Challenges we ran into
 
@@ -106,6 +114,10 @@ Gemini 3's reasoning capability is solid, but achieving consistent, high-quality
 
 ## Accomplishments that we're proud of
 
+我只用google的生态
+我们完全模仿了top -level 投资机构的工作和分析模式，我们探索AI去模仿顶级机构的研究方式。AI是否能够替代普通投资机构研究者。商业价值。添加数据。缩短了分析时间。
+
+
 1. **Full Gemini 3 Multimodal Integration** — We leverage text generation, vision analysis, multi-image comparison, AND enhanced reasoning — demonstrating the full breadth of Gemini 3's capabilities.
 
 2. **6-Pillar Institutional Reasoning Framework** — Our AI analyzes investments like a professional analyst, covering industry, product, fundamentals, sentiment, technicals, and synthesis.
@@ -113,6 +125,8 @@ Gemini 3's reasoning capability is solid, but achieving consistent, high-quality
 3. **Generic Investor Framework** — Our system supports ANY investor type (ETFs, hedge funds, family offices, pension funds, individuals) through a pluggable adapter architecture.
 
 4. **Cross-Platform Excellence** — One Flutter codebase powers Web, iOS, and Android with a consistent, premium experience.
+
+前端和后端都是ready
 
 5. **Production-Ready Backend** — Fully containerized with Docker Compose, complete with Celery workers, background job scheduling, and email notifications.
 
