@@ -17,7 +17,7 @@ This gap between visibility and comprehension motivates our project. WhyTheyBuy 
 
 ## What it does
 
-WhyTheyBuy is a reasoning-first application that explains **why** portfolio positions may have changed, rather than predicting what to buy or sell. It uses **Google Gemini 3**, which combines deep searching capability, deep reasoning capability, multi-modal analysis, and real-time data processing. It works by transforming observed portfolio changes into a structured reasoning workflow, grounded in public information and constrained by explicit explanation rules.
+WhyTheyBuy is a reasoning-first application that explains **why** portfolio positions may have changed, rather than predicting what to buy or sell. It leverages **Google Gemini 3** for advanced reasoning, multimodal understanding, and low-latency inference within a constrained explanation workflow. It works by transforming observed portfolio changes into a structured reasoning workflow, grounded in public information and constrained by explicit explanation rules.
 
 **Key capabilities:**
 
@@ -34,12 +34,12 @@ WhyTheyBuy is a reasoning-first application that explains **why** portfolio posi
 
 ### 1. Tracks Holdings Changes
 Monitors and summarizes portfolio changes of famous investors like Warren Buffett, Cathie Wood (ARK), Renaissance Technologies, and more. Changes are categorized as:
-- **NEW** — New positions initiated
-- **ADDED** — Increased existing positions
-- **REDUCED** — Decreased existing positions
-- **SOLD OUT** — Completely exited positions
+  - **NEW**  New positions initiated
+  - **ADDED**  Increased existing positions
+  - **REDUCED**  Decreased existing positions
+  - **SOLD OUT**  Completely exited positions
 
-### 2. Explains the "Why"
+### 2. Explains the "Why" (6-PILLAR framework)
 
 Rather than producing a flat summary, WhyTheyBuy generates explanations through a **structured, sequential reasoning process**.
 
@@ -73,9 +73,12 @@ Uses Gemini 3's vision capabilities to analyze uploaded financial charts, SEC fi
 
 ### 4. Transparency Scoring
 Every investor gets a transparency score (0-100) based on disclosure frequency, reporting delay, data granularity, and source reliability.
+This score is descriptive and informational, not a quality judgment or investment recommendation.
 
 ### 5. Personalized Watchlists & Alerts
 Users can follow their favorite investors and receive email notifications on holdings changes.
+
+The goal is not to guide actions, but to make complex investment decisions interpretable—shifting users from reaction to understanding.
 
 ---
 
