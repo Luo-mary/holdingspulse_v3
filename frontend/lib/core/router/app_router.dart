@@ -25,16 +25,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       final isAuthRoute = state.matchedLocation == '/login' ||
           state.matchedLocation == '/register' ||
           state.matchedLocation == '/forgot-password';
-      final isPublicRoute = state.matchedLocation == '/' ||
-          state.matchedLocation == '/pricing';
+      final isLandingPage = state.matchedLocation == '/';
+      final isPublicRoute = isLandingPage || state.matchedLocation == '/pricing';
 
       // If user is not authenticated and trying to access protected route
       if (!isAuthenticated && !isAuthRoute && !isPublicRoute) {
         return '/login';
       }
 
-      // If user is authenticated and trying to access auth routes
-      if (isAuthenticated && isAuthRoute) {
+      // If user is authenticated and on landing page or auth routes, redirect to home
+      if (isAuthenticated && (isAuthRoute || isLandingPage)) {
         return '/home';
       }
 
@@ -72,14 +72,22 @@ final routerProvider = Provider<GoRouter>((ref) {
           // Home - primary destination
           GoRoute(
             path: '/home',
-            builder: (context, state) => const HomePage(),
+            builder: (context, state) {
+              final locale = Localizations.localeOf(context);
+              return HomePage(key: ValueKey('home_${locale.languageCode}'));
+            },
           ),
           // Investor detail page (singular URL)
           GoRoute(
             path: '/investor/:id',
             builder: (context, state) {
               final id = state.pathParameters['id']!;
-              return InvestorDetailPage(investorId: id);
+              // Use locale in key to force rebuild when language changes
+              final locale = Localizations.localeOf(context);
+              return InvestorDetailPage(
+                key: ValueKey('investor_${id}_${locale.languageCode}'),
+                investorId: id,
+              );
             },
           ),
           // Company detail page
@@ -88,7 +96,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) {
               final ticker = state.pathParameters['ticker']!;
               final investorId = state.uri.queryParameters['investor'];
+              final locale = Localizations.localeOf(context);
               return CompanyDetailPage(
+                key: ValueKey('company_${ticker}_${locale.languageCode}'),
                 ticker: ticker,
                 investorId: investorId,
               );
@@ -97,7 +107,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           // Settings
           GoRoute(
             path: '/settings',
-            builder: (context, state) => const SettingsPage(),
+            builder: (context, state) {
+              final locale = Localizations.localeOf(context);
+              return SettingsPage(key: ValueKey('settings_${locale.languageCode}'));
+            },
           ),
         ],
       ),

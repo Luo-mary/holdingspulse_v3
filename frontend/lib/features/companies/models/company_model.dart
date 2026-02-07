@@ -1,4 +1,4 @@
-/// Company data models for HoldingsPulse.
+/// Company data models for WhyTheyBuy.
 library;
 
 class LiveQuoteModel {

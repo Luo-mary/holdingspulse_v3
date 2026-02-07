@@ -1,7 +1,7 @@
 """Watchlist API routes."""
 from uuid import UUID
 from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import DB, CurrentUser, UserSubscription
@@ -81,36 +81,61 @@ async def add_to_watchlist(
         db.add(watchlist)
         await db.flush()
     
-    # Check subscription limits
-    items_count = await db.scalar(
-        select(func.count())
-        .select_from(WatchlistItem)
-        .where(WatchlistItem.watchlist_id == watchlist.id)
-    )
-    
-    if items_count >= subscription.max_monitored_investors:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Your plan allows monitoring up to {subscription.max_monitored_investors} investors. Upgrade to Pro for more.",
+    # Check subscription limits (skip if unlimited = -1)
+    max_allowed = subscription.max_monitored_investors
+    if max_allowed != -1:  # -1 means unlimited
+        items_count = await db.scalar(
+            select(func.count())
+            .select_from(WatchlistItem)
+            .where(WatchlistItem.watchlist_id == watchlist.id)
         )
+
+        if items_count >= max_allowed:
+            tier_name = subscription.tier.value if hasattr(subscription.tier, 'value') else str(subscription.tier)
+            if tier_name == 'free':
+                detail = f"Free users can track up to {max_allowed} investors. Upgrade to Pro to track up to 10 investors."
+            elif tier_name == 'pro':
+                detail = f"Pro users can track up to {max_allowed} investors. Upgrade to Pro+ for unlimited tracking."
+            else:
+                detail = f"Your plan allows monitoring up to {max_allowed} investors."
+
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=detail,
+            )
     
-    # Check if investor exists
-    investor_result = await db.execute(
-        select(Investor).where(Investor.id == request.investor_id, Investor.is_active == True)
-    )
-    investor = investor_result.scalar_one_or_none()
-    
+    # Check if investor exists (support both UUID and slug)
+    investor_id_str = str(request.investor_id)
+    investor = None
+
+    # Try to parse as UUID first
+    try:
+        investor_uuid = UUID(investor_id_str)
+        investor_result = await db.execute(
+            select(Investor).where(Investor.id == investor_uuid, Investor.is_active == True)
+        )
+        investor = investor_result.scalar_one_or_none()
+    except (ValueError, TypeError):
+        pass
+
+    # If not found by UUID, try slug
+    if not investor:
+        investor_result = await db.execute(
+            select(Investor).where(Investor.slug == investor_id_str, Investor.is_active == True)
+        )
+        investor = investor_result.scalar_one_or_none()
+
     if not investor:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Investor not found",
         )
     
-    # Check if already in watchlist
+    # Check if already in watchlist (use resolved investor.id)
     existing = await db.execute(
         select(WatchlistItem).where(
             WatchlistItem.watchlist_id == watchlist.id,
-            WatchlistItem.investor_id == request.investor_id,
+            WatchlistItem.investor_id == investor.id,
         )
     )
     if existing.scalar_one_or_none():
@@ -126,10 +151,10 @@ async def add_to_watchlist(
             detail="Instant alerts require Pro subscription",
         )
     
-    # Add to watchlist
+    # Add to watchlist (use resolved investor.id)
     item = WatchlistItem(
         watchlist_id=watchlist.id,
-        investor_id=request.investor_id,
+        investor_id=investor.id,
         notification_frequency=request.notification_frequency,
         email_enabled=request.email_enabled,
         user_notes=request.user_notes,

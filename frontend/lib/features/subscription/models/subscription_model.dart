@@ -17,6 +17,8 @@ class SubscriptionModel {
   final bool transparencyScoreVisible;
   final int historyDays;
   final bool exportEnabled;
+  final int aiReasoningLimit; // -1 for unlimited, or max rank
+  final String defaultInvestorSlug;
 
   const SubscriptionModel({
     required this.id,
@@ -37,6 +39,8 @@ class SubscriptionModel {
     required this.transparencyScoreVisible,
     required this.historyDays,
     required this.exportEnabled,
+    required this.aiReasoningLimit,
+    required this.defaultInvestorSlug,
   });
 
   factory SubscriptionModel.fromJson(Map<String, dynamic> json) {
@@ -59,6 +63,8 @@ class SubscriptionModel {
       transparencyScoreVisible: json['transparency_score_visible'] as bool? ?? false,
       historyDays: json['history_days'] as int? ?? 7,
       exportEnabled: json['export_enabled'] as bool? ?? false,
+      aiReasoningLimit: json['ai_reasoning_limit'] as int? ?? 5,
+      defaultInvestorSlug: json['default_investor_slug'] as String? ?? 'berkshire-hathaway',
     );
   }
 
@@ -74,4 +80,17 @@ class SubscriptionModel {
   }
 
   bool get isFree => tier == 'free';
+
+  /// Whether user has unlimited investor tracking.
+  bool get hasUnlimitedInvestors => maxMonitoredInvestors == -1;
+
+  /// Check if user can access AI reasoning for a transaction at given rank.
+  /// Rank is 1-indexed (1 = top buy/sell).
+  bool canAccessAiReasoning(int rank) {
+    if (aiReasoningLimit == -1) return true;
+    return rank <= aiReasoningLimit;
+  }
+
+  /// Whether user has unlimited AI reasoning access.
+  bool get hasUnlimitedAiReasoning => aiReasoningLimit == -1;
 }

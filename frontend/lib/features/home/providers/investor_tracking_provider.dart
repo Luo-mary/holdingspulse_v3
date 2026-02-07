@@ -1,7 +1,9 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../subscription/providers/subscription_provider.dart';
+import 'home_provider.dart';
 
 /// Result of attempting to add an investor
 class AddInvestorResult {
@@ -101,15 +103,39 @@ class InvestorTrackingNotifier extends StateNotifier<AsyncValue<void>> {
 
       if (response.statusCode == 201 || response.statusCode == 200) {
         state = const AsyncValue.data(null);
-        // Refresh subscription to update counts
+        // Refresh subscription to update counts and tracked investors list
         _ref.invalidate(subscriptionProvider);
+        _ref.invalidate(trackedInvestorsProvider);
         return AddInvestorResult.success(investorId);
       } else if (response.statusCode == 403) {
         state = const AsyncValue.data(null);
-        return AddInvestorResult.limitReached();
+        final detail = response.data?['detail'] ?? 'Tracking limit reached';
+        return AddInvestorResult.limitReached(message: detail);
+      } else if (response.statusCode == 400) {
+        state = const AsyncValue.data(null);
+        final detail = response.data?['detail'] ?? 'Invalid request';
+        return AddInvestorResult.error(detail);
       } else {
         state = const AsyncValue.data(null);
-        return AddInvestorResult.error('Failed to add investor');
+        final detail = response.data?['detail'] ?? 'Failed to add investor';
+        return AddInvestorResult.error(detail);
+      }
+    } on DioException catch (e) {
+      state = const AsyncValue.data(null);
+      // Extract error message from DioException response
+      final statusCode = e.response?.statusCode;
+      final detail = e.response?.data?['detail'];
+
+      if (statusCode == 403) {
+        return AddInvestorResult.limitReached(
+          message: detail ?? 'Tracking limit reached',
+        );
+      } else if (statusCode == 400) {
+        return AddInvestorResult.error(detail ?? 'Investor already in watchlist');
+      } else if (statusCode == 404) {
+        return AddInvestorResult.error(detail ?? 'Investor not found');
+      } else {
+        return AddInvestorResult.error(detail ?? 'Failed to add investor');
       }
     } catch (e) {
       state = const AsyncValue.data(null);
@@ -126,8 +152,9 @@ class InvestorTrackingNotifier extends StateNotifier<AsyncValue<void>> {
 
       if (response.statusCode == 200 || response.statusCode == 204) {
         state = const AsyncValue.data(null);
-        // Refresh subscription to update counts
+        // Refresh subscription to update counts and tracked investors list
         _ref.invalidate(subscriptionProvider);
+        _ref.invalidate(trackedInvestorsProvider);
         return true;
       }
     } catch (e) {

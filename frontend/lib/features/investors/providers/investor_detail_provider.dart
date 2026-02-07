@@ -3,8 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../../core/providers/cache_provider.dart';
+import '../../../core/providers/locale_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/evidence_panel.dart';
+import '../models/reasoning_card.dart';
 
 // ============================================================================
 // DATA MODELS
@@ -30,24 +33,54 @@ class StockChangeItem {
   final String ticker;
   final String name;
   final String changeType; // 'NEW', 'ADDED', 'REDUCED', 'SOLD_OUT'
-  final String sharesDelta;
+  final String sharesDelta; // Formatted shares change (e.g., "+1,000,000 shares")
+  final String sharesDisplay; // Display value - for NEW shows total, for others shows delta
   final String weightDelta;
   final String date;
+  final String dateRange; // "Jan 6 - Feb 5" (from_date to to_date)
+  final String? priceRange; // "$45.20 - $52.80" estimated price range
+  final String? estimatedValue; // Estimated transaction value
   final List<StockTradeData> trades;
   // Evidence is nullable — real evidence is fetched lazily per-stock
   // via companyRationaleProvider when the user flips a card
   final EvidencePanelData? evidence;
+  // Rank within the buy/sell list (1-indexed). Used for AI reasoning access control.
+  final int? rank;
 
   const StockChangeItem({
     required this.ticker,
     required this.name,
     required this.changeType,
     required this.sharesDelta,
+    required this.sharesDisplay,
     required this.weightDelta,
     required this.date,
+    required this.dateRange,
+    this.priceRange,
+    this.estimatedValue,
     required this.trades,
     this.evidence,
+    this.rank,
   });
+
+  /// Create a copy with an updated rank.
+  StockChangeItem copyWithRank(int newRank) {
+    return StockChangeItem(
+      ticker: ticker,
+      name: name,
+      changeType: changeType,
+      sharesDelta: sharesDelta,
+      sharesDisplay: sharesDisplay,
+      weightDelta: weightDelta,
+      date: date,
+      dateRange: dateRange,
+      priceRange: priceRange,
+      estimatedValue: estimatedValue,
+      trades: trades,
+      evidence: evidence,
+      rank: newRank,
+    );
+  }
 
   Color get changeColor {
     switch (changeType) {
@@ -62,6 +95,13 @@ class StockChangeItem {
         return AppColors.textSecondary;
     }
   }
+
+  /// Unique key for this transaction (ticker + changeType).
+  /// This distinguishes between buy and sell of the same stock.
+  String get uniqueKey => '${ticker}_$changeType';
+
+  /// Check if this is a buy transaction.
+  bool get isBuy => changeType == 'NEW' || changeType == 'ADDED';
 }
 
 // ============================================================================
@@ -116,6 +156,45 @@ String _formatFullDate(String? dateStr) {
   } catch (_) {
     return dateStr;
   }
+}
+
+String _formatDateRange(String? fromDate, String? toDate) {
+  if (fromDate == null || toDate == null) return '';
+  try {
+    final from = DateTime.parse(fromDate);
+    final to = DateTime.parse(toDate);
+    final fromStr = DateFormat('MMM d').format(from);
+    final toStr = DateFormat('MMM d').format(to);
+    return '$fromStr - $toStr';
+  } catch (_) {
+    return '';
+  }
+}
+
+String _formatPriceRange(dynamic low, dynamic high) {
+  if (low == null && high == null) return '';
+  final lowVal = low != null ? (low is num ? low : num.tryParse(low.toString())) : null;
+  final highVal = high != null ? (high is num ? high : num.tryParse(high.toString())) : null;
+  if (lowVal == null && highVal == null) return '';
+  if (lowVal != null && highVal != null) {
+    return '\$${lowVal.toStringAsFixed(2)} - \$${highVal.toStringAsFixed(2)}';
+  }
+  if (lowVal != null) return '~\$${lowVal.toStringAsFixed(2)}';
+  if (highVal != null) return '~\$${highVal.toStringAsFixed(2)}';
+  return '';
+}
+
+String _computeSharesDisplay(String changeType, dynamic sharesDelta, dynamic sharesAfter) {
+  // For NEW positions, show total shares acquired
+  // For other positions, show the delta
+  if (changeType == 'NEW' || changeType == 'SOLD_OUT') {
+    final shares = sharesAfter ?? sharesDelta;
+    if (shares == null) return '0';
+    final num n = (shares is num ? shares : num.tryParse(shares.toString()) ?? 0).abs();
+    final formatted = NumberFormat('#,###').format(n.toInt());
+    return changeType == 'NEW' ? '+$formatted' : '-$formatted';
+  }
+  return _formatShares(sharesDelta);
 }
 
 String _investorTypeDisplay(String type) {
@@ -180,9 +259,17 @@ String _timeAgo(String? dateStr) {
 
 /// Provider for investor detail data.
 /// Falls back to mock data if the API call fails.
+/// Uses TTL-based caching (6 hours for investor profiles).
 final investorDetailProvider =
     FutureProvider.family<Map<String, dynamic>, String>((ref, investorId) async {
   final apiClient = ref.watch(apiClientProvider);
+  final cache = ref.watch(investorDetailCacheProvider);
+
+  // Check cache first
+  final cached = cache[investorId];
+  if (cached != null && !cached.isExpired) {
+    return cached.data;
+  }
 
   try {
     final response = await apiClient.getInvestor(investorId);
@@ -209,7 +296,7 @@ final investorDetailProvider =
             .toList();
       }
 
-      return {
+      final result = {
         'id': data['id']?.toString() ?? investorId,
         'name': data['name'] ?? 'Unknown Investor',
         'investorType': _investorTypeDisplay(
@@ -229,6 +316,15 @@ final investorDetailProvider =
                 data['last_change_detected']?.toString()),
         'limitations': limitations,
       };
+
+      // Cache the result with 6-hour TTL
+      ref.read(investorDetailCacheProvider.notifier).set(
+        investorId,
+        result,
+        CacheTTL.investorProfile,
+      );
+
+      return result;
     }
   } catch (e) {
     // Fall through to mock data
@@ -286,13 +382,74 @@ final investorChangesProvider =
             (change['change_type']?.toString() ?? 'added').toUpperCase();
         final trades = tradesByTicker[ticker] ?? [];
 
+        // Compute shares display - for NEW positions show total, others show delta
+        String sharesDisplay;
+        try {
+          sharesDisplay = _computeSharesDisplay(
+            changeType,
+            change['shares_delta'],
+            change['shares_after'],
+          );
+        } catch (_) {
+          sharesDisplay = _formatShares(change['shares_delta']);
+        }
+
+        // Format price range if available
+        String priceRange = '';
+        try {
+          priceRange = _formatPriceRange(
+            change['price_range_low'],
+            change['price_range_high'],
+          );
+        } catch (_) {
+          // Ignore price range errors
+        }
+
+        // Format date range
+        String dateRange = '';
+        try {
+          dateRange = _formatDateRange(
+            change['from_date']?.toString(),
+            change['to_date']?.toString(),
+          );
+        } catch (_) {
+          // Ignore date range errors
+        }
+
+        // Estimate transaction value from shares and price
+        String? estimatedValue;
+        final sharesNum = change['shares_delta'] ?? change['shares_after'];
+        final priceLow = change['price_range_low'];
+        final priceHigh = change['price_range_high'];
+        if (sharesNum != null && (priceLow != null || priceHigh != null)) {
+          final shares = (sharesNum is num ? sharesNum : num.tryParse(sharesNum.toString()) ?? 0).abs();
+          final lowPrice = priceLow != null
+              ? (priceLow is num ? priceLow : num.tryParse(priceLow.toString()) ?? 0)
+              : 0;
+          final highPrice = priceHigh != null
+              ? (priceHigh is num ? priceHigh : num.tryParse(priceHigh.toString()) ?? 0)
+              : 0;
+          final avgPrice = (lowPrice > 0 && highPrice > 0)
+              ? (lowPrice + highPrice) / 2
+              : (lowPrice > 0 ? lowPrice : highPrice);
+          if (avgPrice > 0) {
+            estimatedValue = _formatValue(shares * avgPrice);
+          }
+        } else if (change['value_delta'] != null) {
+          estimatedValue = _formatValue(change['value_delta']);
+        }
+
         return StockChangeItem(
           ticker: ticker,
           name: change['company_name']?.toString() ?? ticker,
           changeType: changeType,
           sharesDelta: _formatShares(change['shares_delta']),
+          sharesDisplay: sharesDisplay,
           weightDelta: _formatWeight(change['weight_delta']),
           date: _formatDate(change['to_date']?.toString()),
+          dateRange: dateRange,
+          priceRange: priceRange.isNotEmpty ? priceRange : null,
+          estimatedValue: estimatedValue,
           trades: trades,
           // evidence: null — fetched on demand when card is flipped
         );
@@ -306,13 +463,31 @@ final investorChangesProvider =
 });
 
 /// Provider for portfolio overview (sector breakdown + recent changes summary).
+/// Uses TTL-based caching (1 hour for holdings data).
 final portfolioOverviewProvider =
     FutureProvider.family<Map<String, dynamic>?, String>((ref, investorId) async {
   final apiClient = ref.watch(apiClientProvider);
+  final cache = ref.watch(portfolioOverviewCacheProvider);
+
+  // Check cache first
+  final cached = cache[investorId];
+  if (cached != null && !cached.isExpired) {
+    return cached.data;
+  }
+
   try {
     final response = await apiClient.getPortfolioOverview(investorId);
     if (response.statusCode == 200) {
-      return response.data as Map<String, dynamic>;
+      final result = response.data as Map<String, dynamic>;
+
+      // Cache the result with 1-hour TTL
+      ref.read(portfolioOverviewCacheProvider.notifier).set(
+        investorId,
+        result,
+        CacheTTL.holdings,
+      );
+
+      return result;
     }
   } catch (_) {}
   return null;
@@ -366,6 +541,61 @@ final companyRationaleProvider =
 
   return null;
 });
+
+/// Provider for multi-agent reasoning analysis.
+/// Calls POST /api/ai/multi-agent-reasoning with investor_id and ticker.
+/// Returns MultiAgentReasoningResponse with 6 perspective cards.
+/// Returns null if the API call fails.
+/// changeType is optional - if provided, fetches reasoning for specific transaction type
+/// Note: This provider watches the locale and will refresh when language changes
+typedef MultiAgentParams = ({String investorId, String ticker, String? changeType});
+
+final multiAgentReasoningProvider =
+    FutureProvider.family<MultiAgentReasoningResponse?, MultiAgentParams>(
+        (ref, params) async {
+  // Watch the API client which includes the current locale's Accept-Language header
+  // This ensures a new request is made when the locale changes
+  final apiClient = ref.watch(apiClientProvider);
+  // Also watch the locale directly to ensure we refresh when language changes
+  ref.watch(localeProvider);
+
+  try {
+    debugPrint('MultiAgentReasoning: Calling API for ${params.ticker} (${params.changeType ?? "any"})');
+    final response = await apiClient.generateMultiAgentReasoning(
+      params.investorId,
+      params.ticker,
+      changeType: params.changeType,
+    );
+    debugPrint('MultiAgentReasoning: Response status ${response.statusCode}');
+    if (response.statusCode == 200) {
+      debugPrint('MultiAgentReasoning: Parsing response data');
+      final result = MultiAgentReasoningResponse.fromJson(
+        response.data as Map<String, dynamic>,
+      );
+      debugPrint('MultiAgentReasoning: Parsed ${result.cards.length} cards');
+      return result;
+    } else {
+      debugPrint('MultiAgentReasoning: Non-200 status: ${response.statusCode}');
+    }
+  } catch (e, stackTrace) {
+    // Log the error for debugging
+    debugPrint('MultiAgentReasoning: Error - $e');
+    debugPrint('MultiAgentReasoning: Stack - $stackTrace');
+  }
+
+  return null;
+});
+
+// ============================================================================
+// MULTI-SELECT TRANSACTION REPORT
+// ============================================================================
+
+/// Provider to track whether multi-select mode is active.
+final transactionSelectModeProvider = StateProvider<bool>((ref) => false);
+
+/// Provider to track selected transaction tickers.
+/// Uses ticker as unique key since each investor has unique tickers per change.
+final selectedTransactionsProvider = StateProvider<Set<String>>((ref) => {});
 
 // ============================================================================
 // CURRENT HOLDINGS
@@ -464,8 +694,12 @@ List<StockChangeItem> _getMockStockChanges() {
       name: 'Coinbase Global',
       changeType: 'NEW',
       sharesDelta: '+8,500',
+      sharesDisplay: '+8,500 shares',
       weightDelta: '+0.3%',
       date: 'Dec 15',
+      dateRange: 'Dec 1 - Dec 15',
+      priceRange: '\$218.50 - \$245.20',
+      estimatedValue: '\$1.9M',
       trades: [
         StockTradeData(
           action: 'BUY',
@@ -481,8 +715,12 @@ List<StockChangeItem> _getMockStockChanges() {
       name: 'Tesla Inc.',
       changeType: 'ADDED',
       sharesDelta: '+15,000',
+      sharesDisplay: '+15,000 shares',
       weightDelta: '+0.5%',
       date: 'Dec 15',
+      dateRange: 'Dec 1 - Dec 15',
+      priceRange: '\$175.80 - \$192.40',
+      estimatedValue: '\$2.7M',
       trades: [
         StockTradeData(
           action: 'BUY',
@@ -498,8 +736,12 @@ List<StockChangeItem> _getMockStockChanges() {
       name: 'Palantir',
       changeType: 'ADDED',
       sharesDelta: '+5,000',
+      sharesDisplay: '+5,000 shares',
       weightDelta: '+0.2%',
       date: 'Dec 14',
+      dateRange: 'Dec 1 - Dec 14',
+      priceRange: '\$82.10 - \$86.50',
+      estimatedValue: '\$420K',
       trades: [
         StockTradeData(
           action: 'BUY',
@@ -515,8 +757,12 @@ List<StockChangeItem> _getMockStockChanges() {
       name: 'Roku Inc.',
       changeType: 'REDUCED',
       sharesDelta: '-12,000',
+      sharesDisplay: '-12,000 shares',
       weightDelta: '-0.4%',
       date: 'Dec 14',
+      dateRange: 'Dec 1 - Dec 14',
+      priceRange: '\$62.30 - \$68.90',
+      estimatedValue: '\$780K',
       trades: [
         StockTradeData(
           action: 'SELL',
@@ -532,8 +778,12 @@ List<StockChangeItem> _getMockStockChanges() {
       name: 'Block Inc.',
       changeType: 'SOLD_OUT',
       sharesDelta: '-25,000',
+      sharesDisplay: '-25,000 shares',
       weightDelta: '-0.8%',
       date: 'Dec 13',
+      dateRange: 'Dec 1 - Dec 13',
+      priceRange: '\$58.20 - \$62.50',
+      estimatedValue: '\$1.5M',
       trades: [
         StockTradeData(
           action: 'SELL',

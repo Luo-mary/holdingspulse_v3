@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// HoldingsPulse Design System - Editorial Finance
+/// WhyTheyBuy Design System - Editorial Finance
 ///
 /// Aesthetic: Premium dark theme with sharp data presentation
 /// Bloomberg Terminal meets modern luxury editorial

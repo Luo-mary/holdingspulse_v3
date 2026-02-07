@@ -1,7 +1,7 @@
 """Watchlist schemas."""
 from datetime import datetime
 from uuid import UUID
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from app.models.watchlist import NotificationFrequency
 from app.schemas.investor import InvestorResponse
@@ -9,10 +9,17 @@ from app.schemas.investor import InvestorResponse
 
 class WatchlistItemCreate(BaseModel):
     """Create watchlist item schema."""
-    investor_id: UUID
+    # Can be either UUID or investor slug
+    investor_id: str
     notification_frequency: NotificationFrequency = NotificationFrequency.DAILY
     email_enabled: bool = True
     user_notes: str | None = None
+
+    @field_validator('investor_id')
+    @classmethod
+    def validate_investor_id(cls, v):
+        """Accept either UUID string or slug."""
+        return str(v)
 
 
 class WatchlistItemUpdate(BaseModel):

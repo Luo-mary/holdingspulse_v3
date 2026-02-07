@@ -102,27 +102,38 @@ async def send_email(
             text_content = text_content + _get_disclaimer_text()
     
     try:
+        logger.info(f"Attempting to send email from {settings.from_email} to {to_email}")
         message = Mail(
             from_email=Email(settings.from_email, "HoldingsPulse"),
             to_emails=To(to_email),
             subject=subject,
             html_content=html_content,
         )
-        
+
         if text_content:
             message.add_content(Content("text/plain", text_content))
-        
+
         response = sg_client.send(message)
-        
+
         if response.status_code in [200, 201, 202]:
             logger.info(f"Email sent successfully to {to_email}")
             return True
         else:
-            logger.error(f"Failed to send email: {response.status_code}")
+            logger.error(f"Failed to send email: status={response.status_code}, body={response.body}, headers={response.headers}")
             return False
-            
+
     except Exception as e:
         logger.error(f"Error sending email: {e}")
+        # Log more details for common SendGrid errors
+        error_str = str(e)
+        if "403" in error_str:
+            logger.error(f"SendGrid 403 Forbidden - from_email={settings.from_email}")
+            logger.error("Check: 1) API key has 'Mail Send' permission, 2) Sender identity is verified, 3) Account is not restricted")
+        elif "401" in error_str:
+            logger.error("SendGrid 401 Unauthorized - Invalid API key")
+        # Try to get more details from the exception
+        if hasattr(e, 'body'):
+            logger.error(f"SendGrid error body: {e.body}")
         return False
 
 

@@ -602,18 +602,19 @@ async def seed_holdings():
             session.add(user)
             await session.flush()
         
-        # Sample holdings data with sector info and previous state for computing changes
+        # Sample holdings data with sector info, price ranges, and previous state for computing changes
+        # Price ranges represent estimated trading ranges during the reporting period
         holdings_map = {
             "berkshire-hathaway": {
                 "date": datetime.utcnow().date(),
                 "total_value": D("900000000000"),
                 "source": "SEC_13F",
                 "records": [
-                    {"ticker": "BAC", "company_name": "Bank of America", "sector": "Financials", "shares": 1023191881, "market_value": 45200000000, "weight_percent": 5.02},
-                    {"ticker": "AXP", "company_name": "American Express", "sector": "Financials", "shares": 151610700, "market_value": 29850000000, "weight_percent": 3.31},
-                    {"ticker": "KO", "company_name": "Coca-Cola", "sector": "Consumer Discretionary", "shares": 400000000, "market_value": 26000000000, "weight_percent": 2.89},
-                    {"ticker": "TSLA", "company_name": "Tesla", "sector": "Technology", "shares": 100000000, "market_value": 30000000000, "weight_percent": 3.33},
-                    {"ticker": "OXY", "company_name": "Occidental Petroleum", "sector": "Energy", "shares": 200000000, "market_value": 18000000000, "weight_percent": 2.00},
+                    {"ticker": "BAC", "company_name": "Bank of America", "sector": "Financials", "shares": 1023191881, "market_value": 45200000000, "weight_percent": 5.02, "price_low": 42.50, "price_high": 46.80},
+                    {"ticker": "AXP", "company_name": "American Express", "sector": "Financials", "shares": 151610700, "market_value": 29850000000, "weight_percent": 3.31, "price_low": 192.30, "price_high": 205.60},
+                    {"ticker": "KO", "company_name": "Coca-Cola", "sector": "Consumer Discretionary", "shares": 400000000, "market_value": 26000000000, "weight_percent": 2.89, "price_low": 62.10, "price_high": 67.40},
+                    {"ticker": "TSLA", "company_name": "Tesla", "sector": "Technology", "shares": 100000000, "market_value": 30000000000, "weight_percent": 3.33, "price_low": 275.80, "price_high": 325.40},
+                    {"ticker": "OXY", "company_name": "Occidental Petroleum", "sector": "Energy", "shares": 200000000, "market_value": 18000000000, "weight_percent": 2.00, "price_low": 85.20, "price_high": 94.60},
                 ],
                 "prev_records": [
                     {"ticker": "BAC", "company_name": "Bank of America", "sector": "Financials", "shares": 1000000000, "market_value": 44000000000, "weight_percent": 5.0},
@@ -626,10 +627,10 @@ async def seed_holdings():
                 "total_value": D("8000000000"),
                 "source": "ARK_DAILY",
                 "records": [
-                    {"ticker": "TSLA", "company_name": "Tesla Inc.", "sector": "Technology", "shares": 15000000, "market_value": 4500000000, "weight_percent": 56.25},
-                    {"ticker": "COIN", "company_name": "Coinbase Global", "sector": "Financials", "shares": 8000000, "market_value": 1600000000, "weight_percent": 20.00},
-                    {"ticker": "CRISPR", "company_name": "CRISPR Therapeutics", "sector": "Healthcare", "shares": 4000000, "market_value": 1200000000, "weight_percent": 15.00},
-                    {"ticker": "ROKU", "company_name": "Roku Inc.", "sector": "Technology", "shares": 5000000, "market_value": 700000000, "weight_percent": 8.75},
+                    {"ticker": "TSLA", "company_name": "Tesla Inc.", "sector": "Technology", "shares": 15000000, "market_value": 4500000000, "weight_percent": 56.25, "price_low": 285.50, "price_high": 312.80},
+                    {"ticker": "COIN", "company_name": "Coinbase Global", "sector": "Financials", "shares": 8000000, "market_value": 1600000000, "weight_percent": 20.00, "price_low": 192.40, "price_high": 215.60},
+                    {"ticker": "CRISPR", "company_name": "CRISPR Therapeutics", "sector": "Healthcare", "shares": 4000000, "market_value": 1200000000, "weight_percent": 15.00, "price_low": 285.20, "price_high": 315.80},
+                    {"ticker": "ROKU", "company_name": "Roku Inc.", "sector": "Technology", "shares": 5000000, "market_value": 700000000, "weight_percent": 8.75, "price_low": 132.50, "price_high": 148.90},
                 ],
                 "prev_records": [
                     {"ticker": "TSLA", "company_name": "Tesla Inc.", "sector": "Technology", "shares": 14000000, "market_value": 4200000000, "weight_percent": 58.33},
@@ -641,11 +642,91 @@ async def seed_holdings():
                 "total_value": D("16000000000"),
                 "source": "SEC_13F",
                 "records": [
-                    {"ticker": "PSH", "company_name": "Pershing Square Holdings", "sector": "Financials", "shares": 100000000, "market_value": 8000000000, "weight_percent": 50.00},
-                    {"ticker": "UMG", "company_name": "Universal Music Group", "sector": "Consumer Discretionary", "shares": 50000000, "market_value": 4000000000, "weight_percent": 25.00},
-                    {"ticker": "GOOGL", "company_name": "Alphabet Inc.", "sector": "Technology", "shares": 5000000, "market_value": 4000000000, "weight_percent": 25.00},
+                    {"ticker": "PSH", "company_name": "Pershing Square Holdings", "sector": "Financials", "shares": 100000000, "market_value": 8000000000, "weight_percent": 50.00, "price_low": 78.50, "price_high": 82.30},
+                    {"ticker": "UMG", "company_name": "Universal Music Group", "sector": "Consumer Discretionary", "shares": 50000000, "market_value": 4000000000, "weight_percent": 25.00, "price_low": 76.80, "price_high": 84.20},
+                    {"ticker": "GOOGL", "company_name": "Alphabet Inc.", "sector": "Technology", "shares": 5000000, "market_value": 4000000000, "weight_percent": 25.00, "price_low": 175.40, "price_high": 192.80},
                 ],
                 "prev_records": [],
+            },
+            "ark-arkg": {
+                "date": datetime.utcnow().date(),
+                "total_value": D("2000000000"),
+                "source": "ARK_DAILY",
+                "records": [
+                    {"ticker": "CRSP", "company_name": "CRISPR Therapeutics", "sector": "Healthcare", "shares": 3500000, "market_value": 350000000, "weight_percent": 17.50, "price_low": 95.20, "price_high": 108.50},
+                    {"ticker": "EXAS", "company_name": "Exact Sciences", "sector": "Healthcare", "shares": 4200000, "market_value": 280000000, "weight_percent": 14.00, "price_low": 62.30, "price_high": 71.80},
+                    {"ticker": "TDOC", "company_name": "Teladoc Health", "sector": "Healthcare", "shares": 8500000, "market_value": 170000000, "weight_percent": 8.50, "price_low": 18.50, "price_high": 22.40},
+                    {"ticker": "BEAM", "company_name": "Beam Therapeutics", "sector": "Healthcare", "shares": 5000000, "market_value": 150000000, "weight_percent": 7.50, "price_low": 28.20, "price_high": 32.60},
+                    {"ticker": "NTLA", "company_name": "Intellia Therapeutics", "sector": "Healthcare", "shares": 4000000, "market_value": 120000000, "weight_percent": 6.00, "price_low": 28.50, "price_high": 33.20},
+                ],
+                "prev_records": [
+                    {"ticker": "CRSP", "company_name": "CRISPR Therapeutics", "sector": "Healthcare", "shares": 3200000, "market_value": 320000000, "weight_percent": 16.00},
+                    {"ticker": "EXAS", "company_name": "Exact Sciences", "sector": "Healthcare", "shares": 4500000, "market_value": 300000000, "weight_percent": 15.00},
+                    {"ticker": "TDOC", "company_name": "Teladoc Health", "sector": "Healthcare", "shares": 9000000, "market_value": 180000000, "weight_percent": 9.00},
+                ],
+            },
+            "bridgewater-associates": {
+                "date": datetime.utcnow().date(),
+                "total_value": D("150000000000"),
+                "source": "SEC_13F",
+                "records": [
+                    {"ticker": "SPY", "company_name": "SPDR S&P 500 ETF", "sector": "ETF", "shares": 25000000, "market_value": 12500000000, "weight_percent": 8.33, "price_low": 485.20, "price_high": 512.80},
+                    {"ticker": "IVV", "company_name": "iShares Core S&P 500", "sector": "ETF", "shares": 20000000, "market_value": 10000000000, "weight_percent": 6.67, "price_low": 488.50, "price_high": 515.40},
+                    {"ticker": "VWO", "company_name": "Vanguard Emerging Markets", "sector": "ETF", "shares": 80000000, "market_value": 3200000000, "weight_percent": 2.13, "price_low": 38.20, "price_high": 42.60},
+                    {"ticker": "PG", "company_name": "Procter & Gamble", "sector": "Consumer Staples", "shares": 15000000, "market_value": 2400000000, "weight_percent": 1.60, "price_low": 155.20, "price_high": 168.80},
+                    {"ticker": "JNJ", "company_name": "Johnson & Johnson", "sector": "Healthcare", "shares": 12000000, "market_value": 1800000000, "weight_percent": 1.20, "price_low": 145.60, "price_high": 158.40},
+                ],
+                "prev_records": [
+                    {"ticker": "SPY", "company_name": "SPDR S&P 500 ETF", "sector": "ETF", "shares": 22000000, "market_value": 11000000000, "weight_percent": 7.50},
+                    {"ticker": "IVV", "company_name": "iShares Core S&P 500", "sector": "ETF", "shares": 18000000, "market_value": 9000000000, "weight_percent": 6.00},
+                ],
+            },
+            "soros-fund-management": {
+                "date": datetime.utcnow().date(),
+                "total_value": D("7000000000"),
+                "source": "SEC_13F",
+                "records": [
+                    {"ticker": "RIVN", "company_name": "Rivian Automotive", "sector": "Consumer Discretionary", "shares": 15000000, "market_value": 225000000, "weight_percent": 3.21, "price_low": 13.20, "price_high": 16.80},
+                    {"ticker": "MSFT", "company_name": "Microsoft", "sector": "Technology", "shares": 500000, "market_value": 200000000, "weight_percent": 2.86, "price_low": 385.20, "price_high": 418.60},
+                    {"ticker": "AMZN", "company_name": "Amazon", "sector": "Technology", "shares": 1000000, "market_value": 185000000, "weight_percent": 2.64, "price_low": 178.50, "price_high": 195.40},
+                    {"ticker": "META", "company_name": "Meta Platforms", "sector": "Technology", "shares": 350000, "market_value": 175000000, "weight_percent": 2.50, "price_low": 480.20, "price_high": 525.60},
+                ],
+                "prev_records": [
+                    {"ticker": "MSFT", "company_name": "Microsoft", "sector": "Technology", "shares": 600000, "market_value": 240000000, "weight_percent": 3.43},
+                    {"ticker": "AMZN", "company_name": "Amazon", "sector": "Technology", "shares": 800000, "market_value": 148000000, "weight_percent": 2.11},
+                ],
+            },
+            "renaissance-technologies": {
+                "date": datetime.utcnow().date(),
+                "total_value": D("80000000000"),
+                "source": "SEC_13F",
+                "records": [
+                    {"ticker": "NVDA", "company_name": "NVIDIA", "sector": "Technology", "shares": 2000000, "market_value": 1800000000, "weight_percent": 2.25, "price_low": 850.20, "price_high": 950.80},
+                    {"ticker": "AAPL", "company_name": "Apple Inc.", "sector": "Technology", "shares": 8000000, "market_value": 1600000000, "weight_percent": 2.00, "price_low": 192.50, "price_high": 208.40},
+                    {"ticker": "GOOGL", "company_name": "Alphabet", "sector": "Technology", "shares": 8500000, "market_value": 1500000000, "weight_percent": 1.88, "price_low": 168.20, "price_high": 185.60},
+                    {"ticker": "TSLA", "company_name": "Tesla", "sector": "Technology", "shares": 4000000, "market_value": 1200000000, "weight_percent": 1.50, "price_low": 285.40, "price_high": 318.20},
+                    {"ticker": "AMD", "company_name": "AMD", "sector": "Technology", "shares": 6000000, "market_value": 900000000, "weight_percent": 1.13, "price_low": 142.30, "price_high": 162.80},
+                ],
+                "prev_records": [
+                    {"ticker": "NVDA", "company_name": "NVIDIA", "sector": "Technology", "shares": 1500000, "market_value": 1350000000, "weight_percent": 1.70},
+                    {"ticker": "AAPL", "company_name": "Apple Inc.", "sector": "Technology", "shares": 9000000, "market_value": 1800000000, "weight_percent": 2.25},
+                    {"ticker": "GOOGL", "company_name": "Alphabet", "sector": "Technology", "shares": 7000000, "market_value": 1225000000, "weight_percent": 1.53},
+                ],
+            },
+            "duquesne-family-office": {
+                "date": datetime.utcnow().date(),
+                "total_value": D("3000000000"),
+                "source": "SEC_13F",
+                "records": [
+                    {"ticker": "NVDA", "company_name": "NVIDIA", "sector": "Technology", "shares": 500000, "market_value": 450000000, "weight_percent": 15.00, "price_low": 850.20, "price_high": 950.80},
+                    {"ticker": "MSFT", "company_name": "Microsoft", "sector": "Technology", "shares": 800000, "market_value": 320000000, "weight_percent": 10.67, "price_low": 385.20, "price_high": 418.60},
+                    {"ticker": "AVGO", "company_name": "Broadcom", "sector": "Technology", "shares": 200000, "market_value": 280000000, "weight_percent": 9.33, "price_low": 1320.50, "price_high": 1485.20},
+                    {"ticker": "LLY", "company_name": "Eli Lilly", "sector": "Healthcare", "shares": 300000, "market_value": 240000000, "weight_percent": 8.00, "price_low": 765.30, "price_high": 845.60},
+                ],
+                "prev_records": [
+                    {"ticker": "NVDA", "company_name": "NVIDIA", "sector": "Technology", "shares": 400000, "market_value": 360000000, "weight_percent": 12.00},
+                    {"ticker": "MSFT", "company_name": "Microsoft", "sector": "Technology", "shares": 900000, "market_value": 360000000, "weight_percent": 12.00},
+                ],
             },
         }
         
@@ -699,20 +780,24 @@ async def seed_holdings():
             
             for ticker, curr_record in current_records_map.items():
                 prev_record = prev_records_map.get(ticker)
-                
+
+                # Get price range if available
+                price_low = curr_record.get("price_low")
+                price_high = curr_record.get("price_high")
+
                 if prev_record:
                     # Position size changed
                     shares_delta = int(curr_record["shares"]) - int(prev_record["shares"])
                     value_delta = float(curr_record["market_value"]) - float(prev_record["market_value"])
                     weight_delta = float(curr_record["weight_percent"]) - float(prev_record["weight_percent"])
-                    
+
                     if shares_delta > 0:
                         change_type = ChangeType.ADDED
                     elif shares_delta < 0:
                         change_type = ChangeType.REDUCED
                     else:
                         change_type = ChangeType.ADDED  # Default to ADDED if unclear
-                    
+
                     change = HoldingsChange(
                         investor_id=investor.id,
                         ticker=ticker,
@@ -729,10 +814,12 @@ async def seed_holdings():
                         value_before=prev_record["market_value"],
                         value_after=curr_record["market_value"],
                         value_delta=value_delta,
+                        price_range_low=price_low,
+                        price_range_high=price_high,
                     )
                     session.add(change)
                 else:
-                    # New position
+                    # New position - shares_delta = total shares acquired
                     change = HoldingsChange(
                         investor_id=investor.id,
                         ticker=ticker,
@@ -740,9 +827,13 @@ async def seed_holdings():
                         change_type=ChangeType.NEW,
                         from_date=holdings_data["date"] - timedelta(days=30),
                         to_date=holdings_data["date"],
+                        shares_before=0,
                         shares_after=curr_record["shares"],
+                        shares_delta=curr_record["shares"],  # Total shares for NEW positions
                         weight_after=curr_record["weight_percent"],
                         value_after=curr_record["market_value"],
+                        price_range_low=price_low,
+                        price_range_high=price_high,
                     )
                     session.add(change)
             
@@ -845,8 +936,8 @@ async def seed_holdings():
                         
                         # Evidence panel - what we know and don't know
                         "evidence": {
-                            "disclosure_type": investor.investor_type,
-                            "disclosure_frequency": "quarterly" if investor.investor_type == "hedge_fund" else "periodic",
+                            "disclosure_type": investor.investor_type.value if hasattr(investor.investor_type, 'value') else str(investor.investor_type),
+                            "disclosure_frequency": "quarterly" if investor.investor_type == InvestorType.HEDGE_FUND else "periodic",
                             "data_availability": {
                                 "position_data": "current",
                                 "execution_details": "not_available",
@@ -878,9 +969,16 @@ async def seed_holdings():
                     }
                 )
                 session.add(ai_report)
-            
+
             await session.flush()
-            print(f"Created {len(holdings_data['records'])} holdings + {len(prev_records_map)} changes + {min(3, len(top_holdings))} evidence-based AI reports for: {investor.name}")
+
+            # Update investor's last_data_fetch and last_change_detected
+            investor.last_data_fetch = datetime.utcnow()
+            investor.last_change_detected = datetime.utcnow()
+            session.add(investor)
+            await session.flush()
+
+            print(f"Created {len(holdings_data['records'])} holdings + {len(current_records_map)} changes + {min(3, len(top_holdings))} evidence-based AI reports for: {investor.name}")
         
         await session.commit()
         print("\n✅ Holdings seed data with evidence-based reasoning complete!")

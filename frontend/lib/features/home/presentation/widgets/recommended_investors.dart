@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/providers/locale_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/transparency_badge.dart';
+import '../../../../core/widgets/upgrade_prompt.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../../subscription/providers/subscription_provider.dart';
 import '../../models/investor_card_model.dart';
 import '../../providers/home_provider.dart';
+import '../../providers/investor_tracking_provider.dart';
 import 'featured_investor.dart'
     show getLocalizedInvestorType, getLocalizedDisclosureType;
 
@@ -18,6 +22,9 @@ class RecommendedInvestors extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Watch locale to rebuild when language changes
+    ref.watch(localeProvider);
+
     final recommendedAsync = ref.watch(recommendedInvestorsProvider);
 
     return Column(
@@ -31,10 +38,10 @@ class RecommendedInvestors extends ConsumerWidget {
               AppLocalizations.of(context)?.recommendedInvestors ??
                   'Recommended Investors',
               style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -0.3,
+                color: AppColors.textSecondary,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                letterSpacing: -0.2,
               ),
             ),
             _ShuffleButton(
@@ -44,10 +51,10 @@ class RecommendedInvestors extends ConsumerWidget {
             ),
           ],
         ),
-        const SizedBox(height: 16),
-        // Investor cards
+        const SizedBox(height: 12),
+        // Investor cards (for discovery only - tap to add to watchlist)
         recommendedAsync.when(
-          data: (investors) => _InvestorCardList(investors: investors),
+          data: (investors) => _InvestorCardList(investors: investors, ref: ref),
           loading: () => const _InvestorCardListSkeleton(),
           error: (_, __) => const _InvestorCardListSkeleton(),
         ),
@@ -145,8 +152,9 @@ class _ShuffleButtonState extends State<_ShuffleButton>
 
 class _InvestorCardList extends StatelessWidget {
   final List<InvestorCardModel> investors;
+  final WidgetRef ref;
 
-  const _InvestorCardList({required this.investors});
+  const _InvestorCardList({required this.investors, required this.ref});
 
   @override
   Widget build(BuildContext context) {
@@ -159,9 +167,9 @@ class _InvestorCardList extends StatelessWidget {
           return Expanded(
             child: Padding(
               padding: EdgeInsets.only(
-                right: investor != investors.last ? 12 : 0,
+                right: investor != investors.last ? 8 : 0,
               ),
-              child: _InvestorCard(investor: investor),
+              child: _InvestorCard(investor: investor, ref: ref),
             ),
           );
         }).toList(),
@@ -173,9 +181,9 @@ class _InvestorCardList extends StatelessWidget {
       children: investors.map((investor) {
         return Padding(
           padding: EdgeInsets.only(
-            bottom: investor != investors.last ? 12 : 0,
+            bottom: investor != investors.last ? 8 : 0,
           ),
-          child: _InvestorCard(investor: investor),
+          child: _InvestorCard(investor: investor, ref: ref),
         );
       }).toList(),
     );
@@ -184,8 +192,9 @@ class _InvestorCardList extends StatelessWidget {
 
 class _InvestorCard extends StatefulWidget {
   final InvestorCardModel investor;
+  final WidgetRef ref;
 
-  const _InvestorCard({required this.investor});
+  const _InvestorCard({required this.investor, required this.ref});
 
   @override
   State<_InvestorCard> createState() => _InvestorCardState();
@@ -193,6 +202,92 @@ class _InvestorCard extends StatefulWidget {
 
 class _InvestorCardState extends State<_InvestorCard> {
   bool _isHovered = false;
+  bool _isAdding = false;
+
+  Future<void> _handleTap(BuildContext context) async {
+    // Capture context-dependent objects before async operations
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
+    final router = GoRouter.of(context);
+
+    // Show confirmation dialog to add to watchlist
+    final shouldAdd = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => _AddToWatchlistDialog(
+        investorName: widget.investor.name,
+      ),
+    );
+
+    if (shouldAdd != true || !mounted) return;
+
+    // Check subscription limits
+    final subscription = widget.ref.read(subscriptionProvider).valueOrNull;
+    if (subscription != null && !subscription.canAddInvestor) {
+      // Show upgrade prompt
+      final tierName = subscription.tier;
+      String message;
+      if (tierName == 'free') {
+        message = 'Free users can track up to ${subscription.maxMonitoredInvestors} investors. '
+            'Upgrade to Pro to track up to 10 investors.';
+      } else if (tierName == 'pro') {
+        message = 'Pro users can track up to ${subscription.maxMonitoredInvestors} investors. '
+            'Upgrade to Pro+ for unlimited tracking.';
+      } else {
+        message = 'You\'ve reached your tracking limit of ${subscription.maxMonitoredInvestors} investors.';
+      }
+
+      if (mounted) {
+        UpgradePrompt.show(
+          context,
+          title: 'Investor Limit Reached',
+          message: message,
+          ctaText: 'View Plans',
+        );
+      }
+      return;
+    }
+
+    // Add to watchlist
+    setState(() => _isAdding = true);
+
+    final result = await widget.ref
+        .read(investorTrackingProvider.notifier)
+        .addInvestor(widget.investor.id);
+
+    if (!mounted) return;
+    setState(() => _isAdding = false);
+
+    if (result.success) {
+      // Show success message
+      scaffoldMessenger.showSnackBar(
+        SnackBar(
+          content: Text('${widget.investor.name} added to your watchlist'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppColors.success,
+        ),
+      );
+      // Navigate to investor detail page
+      router.push('/investor/${widget.investor.id}');
+    } else if (result.limitReached) {
+      // Show upgrade prompt
+      if (mounted) {
+        UpgradePrompt.show(
+          context,
+          title: 'Investor Limit Reached',
+          message: result.message ?? 'You\'ve reached your tracking limit.',
+          ctaText: 'View Plans',
+        );
+      }
+    } else {
+      // Show error
+      scaffoldMessenger.showSnackBar(
+        SnackBar(
+          content: Text(result.message ?? 'Failed to add investor'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -200,13 +295,13 @@ class _InvestorCardState extends State<_InvestorCard> {
       onEnter: (_) => setState(() => _isHovered = true),
       onExit: (_) => setState(() => _isHovered = false),
       child: GestureDetector(
-        onTap: () => context.push('/investor/${widget.investor.id}'),
+        onTap: _isAdding ? null : () => _handleTap(context),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
             color: _isHovered ? AppColors.surfaceLight : AppColors.surface,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: _isHovered
                   ? AppColors.primary.withValues(alpha: 0.3)
@@ -214,80 +309,146 @@ class _InvestorCardState extends State<_InvestorCard> {
               width: 1,
             ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              // Header row
-              Row(
-                children: [
-                  // Type badge
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.backgroundAlt,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      getLocalizedDisclosureType(
-                          context, widget.investor.disclosureType),
+              // Compact info
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Name
+                    Text(
+                      widget.investor.name,
                       style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w500,
+                        color: AppColors.textPrimary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.2,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 3),
+                    // Type badge
+                    Text(
+                      getLocalizedInvestorType(context, widget.investor.investorType),
+                      style: const TextStyle(
+                        color: AppColors.textTertiary,
+                        fontSize: 11,
                       ),
                     ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              // Loading indicator or add icon
+              if (_isAdding)
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.primary,
                   ),
-                  const Spacer(),
-                  // Transparency badge
-                  if (widget.investor.transparencyScore != null)
-                    TransparencyBadge.fromScore(
-                      widget.investor.transparencyScore!,
-                      compact: true,
-                      showLabel: false,
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              // Name
-              Text(
-                widget.investor.name,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: -0.3,
+                )
+              else
+                Icon(
+                  Icons.add_circle_outline,
+                  color: _isHovered ? AppColors.primary : AppColors.textTertiary,
+                  size: 20,
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 4),
-              // Investor type
-              Text(
-                getLocalizedInvestorType(context, widget.investor.investorType),
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 12,
-                ),
-              ),
-              if (widget.investor.description != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  widget.investor.description!,
-                  style: const TextStyle(
-                    color: AppColors.textTertiary,
-                    fontSize: 11,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Dialog to confirm adding an investor to watchlist
+class _AddToWatchlistDialog extends StatelessWidget {
+  final String investorName;
+
+  const _AddToWatchlistDialog({required this.investorName});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AlertDialog(
+      backgroundColor: AppColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: Text(
+        l10n?.addToWatchlistQuestion ?? 'Add to Watchlist?',
+        style: const TextStyle(
+          color: AppColors.textPrimary,
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n?.addToWatchlistDescription(investorName) ?? 'Add "$investorName" to your watchlist to view their transactions and AI reasoning.',
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 14,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: AppColors.primary.withValues(alpha: 0.2),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.info_outline,
+                  color: AppColors.primary,
+                  size: 18,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n?.onlyWatchlistedInvestors ?? 'Only watchlisted investors show transactions & AI insights.',
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(
+            l10n?.cancel ?? 'Cancel',
+            style: const TextStyle(color: AppColors.textSecondary),
+          ),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.pop(context, true),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+          child: Text(l10n?.addToWatchlist ?? 'Add to Watchlist'),
+        ),
+      ],
     );
   }
 }
@@ -304,7 +465,7 @@ class _InvestorCardListSkeleton extends StatelessWidget {
         children: List.generate(3, (index) {
           return Expanded(
             child: Padding(
-              padding: EdgeInsets.only(right: index < 2 ? 12 : 0),
+              padding: EdgeInsets.only(right: index < 2 ? 8 : 0),
               child: const _InvestorCardSkeleton(),
             ),
           );
@@ -315,7 +476,7 @@ class _InvestorCardListSkeleton extends StatelessWidget {
     return Column(
       children: List.generate(3, (index) {
         return Padding(
-          padding: EdgeInsets.only(bottom: index < 2 ? 12 : 0),
+          padding: EdgeInsets.only(bottom: index < 2 ? 8 : 0),
           child: const _InvestorCardSkeleton(),
         );
       }),
@@ -329,52 +490,45 @@ class _InvestorCardSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppColors.border),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            children: [
-              Container(
-                width: 60,
-                height: 20,
-                decoration: BoxDecoration(
-                  color: AppColors.backgroundAlt,
-                  borderRadius: BorderRadius.circular(4),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 120,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    color: AppColors.backgroundAlt,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
                 ),
-              ),
-              const Spacer(),
-              Container(
-                width: 24,
-                height: 20,
-                decoration: BoxDecoration(
-                  color: AppColors.backgroundAlt,
-                  borderRadius: BorderRadius.circular(4),
+                const SizedBox(height: 6),
+                Container(
+                  width: 70,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    color: AppColors.backgroundAlt,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Container(
-            width: double.infinity,
-            height: 16,
-            decoration: BoxDecoration(
-              color: AppColors.backgroundAlt,
-              borderRadius: BorderRadius.circular(4),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
           Container(
-            width: 80,
-            height: 12,
-            decoration: BoxDecoration(
+            width: 20,
+            height: 20,
+            decoration: const BoxDecoration(
               color: AppColors.backgroundAlt,
-              borderRadius: BorderRadius.circular(4),
+              shape: BoxShape.circle,
             ),
           ),
         ],

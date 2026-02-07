@@ -1,4 +1,6 @@
 """FastAPI main application entry point."""
+import os
+import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,17 +11,27 @@ from app.database import engine, Base
 from app.api import auth, users, investors, watchlist, companies, ai, payments, reports
 from app.api.websocket import router as websocket_router
 
+# Configure logging for GCP Cloud Logging
+logging.basicConfig(
+    level=logging.INFO if not settings.debug else logging.DEBUG,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+)
+logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan events."""
+    logger.info("Starting HoldingsPulse API...")
     # Startup
-    async with engine.begin() as conn:
-        # Create tables if they don't exist (for development)
-        # In production, use Alembic migrations
-        await conn.run_sync(Base.metadata.create_all)
+    if settings.debug:
+        # Only auto-create tables in development
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        logger.info("Development mode: tables auto-created")
     yield
     # Shutdown
+    logger.info("Shutting down HoldingsPulse API...")
     await engine.dispose()
 
 
@@ -28,16 +40,34 @@ app = FastAPI(
     description="Track and summarize portfolio/holdings changes of well-known investors",
     version="1.0.0",
     lifespan=lifespan,
+    # Disable docs in production for security (optional)
+    docs_url="/docs" if settings.debug else None,
+    redoc_url="/redoc" if settings.debug else None,
 )
 
-# CORS middleware - allow localhost on any port
-app.add_middleware(
-    CORSMiddleware,
-    allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# CORS middleware configuration
+cors_origins = settings.get_cors_origins()
+
+if cors_origins:
+    # Production: use explicit origins list
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    logger.info(f"CORS configured for origins: {cors_origins}")
+else:
+    # Development: allow localhost on any port
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    logger.info("CORS configured for localhost development")
 
 # Include routers
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])

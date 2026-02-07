@@ -2,9 +2,31 @@
 from datetime import datetime, date
 from decimal import Decimal
 from uuid import UUID
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from app.models.holdings import ChangeType, ActionType
+from app.services.cusip_lookup import get_ticker_from_cusip_sync
+
+
+def _resolve_ticker_if_cusip(ticker: str, company_name: str | None = None) -> str:
+    """
+    Resolve ticker if it looks like a CUSIP.
+
+    13F filings use CUSIPs instead of tickers. This helper converts
+    common CUSIPs to readable ticker symbols for better UX.
+    """
+    if not ticker or len(ticker) < 6:
+        return ticker
+
+    # Check if it looks like a CUSIP (mostly numeric, 6-9 chars)
+    digit_count = sum(1 for c in ticker if c.isdigit())
+    if digit_count >= 5 and len(ticker) >= 6:
+        # Try to resolve from cache
+        resolved = get_ticker_from_cusip_sync(ticker)
+        if resolved:
+            return resolved
+
+    return ticker
 
 
 class HoldingRecordResponse(BaseModel):
@@ -17,7 +39,14 @@ class HoldingRecordResponse(BaseModel):
     market_value: Decimal | None
     weight_percent: Decimal | None
     share_price: Decimal | None
-    
+
+    @field_validator("ticker", mode="before")
+    @classmethod
+    def resolve_cusip_to_ticker(cls, v, info):
+        """Resolve CUSIP to ticker symbol if possible."""
+        company_name = info.data.get("company_name") if info.data else None
+        return _resolve_ticker_if_cusip(v, company_name)
+
     class Config:
         from_attributes = True
 
@@ -50,7 +79,14 @@ class HoldingsChangeResponse(BaseModel):
     value_delta: Decimal | None
     price_range_low: Decimal | None
     price_range_high: Decimal | None
-    
+
+    @field_validator("ticker", mode="before")
+    @classmethod
+    def resolve_cusip_to_ticker(cls, v, info):
+        """Resolve CUSIP to ticker symbol if possible."""
+        company_name = info.data.get("company_name") if info.data else None
+        return _resolve_ticker_if_cusip(v, company_name)
+
     class Config:
         from_attributes = True
 

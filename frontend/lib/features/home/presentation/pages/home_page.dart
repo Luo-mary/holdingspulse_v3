@@ -1,20 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/providers/locale_provider.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../widgets/add_investor_cta.dart';
-import '../widgets/featured_investor.dart';
+import '../../providers/home_provider.dart';
 import '../widgets/home_disclaimer.dart';
 import '../widgets/investor_search_modal.dart';
 import '../widgets/recommended_investors.dart';
+import '../widgets/tracked_investors.dart';
 
 /// Home page - the primary interaction surface.
 ///
-/// Extreme minimalist design with:
-/// - Large "+" button as primary CTA
-/// - Featured investor card (top-left)
-/// - Recommended investors section (3 cards)
-/// - Disclaimer footer
+/// Layout:
+/// - Top: Tracked investors (user's watchlist) with add button
+/// - Bottom: Recommended investors for discovery (click to add to watchlist)
+/// - Footer: Disclaimer
 class HomePage extends ConsumerWidget {
   const HomePage({super.key});
 
@@ -49,106 +49,121 @@ class HomePage extends ConsumerWidget {
   }
 }
 
-/// Desktop layout: Featured on left, CTA centered, recommended below
-class _DesktopLayout extends StatelessWidget {
+/// Desktop layout: Tracked investors at top, recommended below
+class _DesktopLayout extends ConsumerWidget {
   final VoidCallback onAddInvestor;
 
   const _DesktopLayout({required this.onAddInvestor});
 
   @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        children: [
-          // Top row: Featured investor on left
-          const Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              FeaturedInvestor(),
-              Spacer(),
-            ],
-          ),
-          const SizedBox(height: 80),
-          // Center: Large CTA
-          Center(
-            child: AddInvestorCTA(onTap: onAddInvestor),
-          ),
-          const SizedBox(height: 80),
-          // Bottom: Recommended investors
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 900),
-            child: const RecommendedInvestors(),
-          ),
-          const SizedBox(height: 40),
-          // Disclaimer footer
-          const HomeDisclaimer(),
-        ],
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Watch locale to rebuild when language changes
+    ref.watch(localeProvider);
+
+    return RefreshIndicator(
+      onRefresh: () async {
+        ref.invalidate(trackedInvestorsProvider);
+        ref.invalidate(recommendedInvestorsProvider);
+        ref.invalidate(featuredInvestorProvider);
+        await ref.read(trackedInvestorsProvider.future);
+      },
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Top: Tracked investors (user's watchlist)
+            TrackedInvestors(onAddInvestor: onAddInvestor),
+            const SizedBox(height: 48),
+            // Bottom: Recommended investors for discovery
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 900),
+              child: const RecommendedInvestors(),
+            ),
+            const SizedBox(height: 40),
+            // Disclaimer footer
+            const HomeDisclaimer(),
+          ],
+        ),
       ),
     );
   }
 }
 
 /// Tablet layout: Similar to desktop but more compact
-class _TabletLayout extends StatelessWidget {
+class _TabletLayout extends ConsumerWidget {
   final VoidCallback onAddInvestor;
 
   const _TabletLayout({required this.onAddInvestor});
 
   @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        children: [
-          // Featured investor
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: FeaturedInvestor(),
-          ),
-          const SizedBox(height: 60),
-          // Center: Large CTA
-          Center(
-            child: AddInvestorCTA(onTap: onAddInvestor),
-          ),
-          const SizedBox(height: 60),
-          // Recommended investors
-          const RecommendedInvestors(),
-          const SizedBox(height: 32),
-          // Disclaimer footer
-          const HomeDisclaimer(),
-        ],
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Watch locale to rebuild when language changes
+    ref.watch(localeProvider);
+
+    return RefreshIndicator(
+      onRefresh: () async {
+        ref.invalidate(trackedInvestorsProvider);
+        ref.invalidate(recommendedInvestorsProvider);
+        ref.invalidate(featuredInvestorProvider);
+        await ref.read(trackedInvestorsProvider.future);
+      },
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Top: Tracked investors
+            TrackedInvestors(onAddInvestor: onAddInvestor),
+            const SizedBox(height: 40),
+            // Bottom: Recommended investors
+            const RecommendedInvestors(),
+            const SizedBox(height: 32),
+            // Disclaimer footer
+            const HomeDisclaimer(),
+          ],
+        ),
       ),
     );
   }
 }
 
 /// Mobile layout: Stacked vertically
-class _MobileLayout extends StatelessWidget {
+class _MobileLayout extends ConsumerWidget {
   final VoidCallback onAddInvestor;
 
   const _MobileLayout({required this.onAddInvestor});
 
   @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        children: [
-          // Featured investor at top
-          const FeaturedInvestor(),
-          const SizedBox(height: 48),
-          // Center: Large CTA
-          Center(
-            child: AddInvestorCTA(onTap: onAddInvestor),
-          ),
-          const SizedBox(height: 48),
-          // Recommended investors
-          const RecommendedInvestors(),
-          const SizedBox(height: 24),
-          // Disclaimer footer
-          const HomeDisclaimer(),
-        ],
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Watch locale to rebuild when language changes
+    ref.watch(localeProvider);
+
+    return RefreshIndicator(
+      onRefresh: () async {
+        ref.invalidate(trackedInvestorsProvider);
+        ref.invalidate(recommendedInvestorsProvider);
+        ref.invalidate(featuredInvestorProvider);
+        await ref.read(trackedInvestorsProvider.future);
+      },
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Top: Tracked investors
+            TrackedInvestors(onAddInvestor: onAddInvestor),
+            const SizedBox(height: 32),
+            // Bottom: Recommended investors
+            const RecommendedInvestors(),
+            const SizedBox(height: 24),
+            // Disclaimer footer
+            const HomeDisclaimer(),
+          ],
+        ),
       ),
     );
   }

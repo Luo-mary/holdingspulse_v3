@@ -177,14 +177,17 @@ class EntitlementsService:
     def check_investor_limit(self, user_id: UUID) -> tuple[int, int, bool]:
         """
         Check investor monitoring limit.
-        
+
         Returns: (current_count, max_allowed, can_add_more)
+        max_allowed is -1 for unlimited.
         """
         subscription = self.get_subscription(user_id)
         max_allowed = subscription.max_monitored_investors
         current_count = subscription.monitored_investors_count
-        
-        return current_count, max_allowed, current_count < max_allowed
+
+        # -1 means unlimited
+        can_add = max_allowed == -1 or current_count < max_allowed
+        return current_count, max_allowed, can_add
     
     def require_investor_limit(self, user_id: UUID) -> None:
         """Require that user can add another investor."""
@@ -271,7 +274,43 @@ class EntitlementsService:
     def check_cross_investor_insights(self, user_id: UUID) -> bool:
         """Check if cross-investor insights are enabled."""
         return self.check_feature(user_id, "ai_cross_investor_insights")
-    
+
+    def get_ai_reasoning_limit(self, user_id: UUID) -> int:
+        """
+        Get AI reasoning limit for a user.
+
+        Returns -1 for unlimited, or the max rank that can access AI reasoning.
+        """
+        return self.get_feature_value(user_id, "ai_reasoning_top_n_limit")
+
+    def check_ai_reasoning_access(
+        self,
+        user_id: UUID,
+        transaction_rank: int,
+    ) -> tuple[bool, str | None]:
+        """
+        Check if user can access AI reasoning for a transaction at given rank.
+
+        Args:
+            user_id: The user ID
+            transaction_rank: 1-indexed position in sorted list (e.g., 1 = top buy/sell)
+
+        Returns:
+            Tuple of (can_access, upgrade_reason).
+            upgrade_reason is None if can access, or a reason string if not.
+        """
+        limit = self.get_ai_reasoning_limit(user_id)
+
+        # -1 means unlimited
+        if limit == -1:
+            return (True, None)
+
+        # Check if rank is within limit
+        if transaction_rank <= limit:
+            return (True, None)
+
+        return (False, "exceeds_ai_reasoning_limit")
+
     # ==========================================================================
     # TRANSPARENCY FEATURE CHECKS
     # ==========================================================================
@@ -310,12 +349,14 @@ class EntitlementsService:
         target_entitlements = TierEntitlements.get_entitlements(target_tier)
         
         benefits = []
-        
-        # Investor limit
-        if target_entitlements["max_monitored_investors"] > current_entitlements["max_monitored_investors"]:
-            benefits.append(
-                f"Monitor up to {target_entitlements['max_monitored_investors']} investors"
-            )
+
+        # Investor limit (handle -1 as unlimited)
+        target_investors = target_entitlements["max_monitored_investors"]
+        current_investors = current_entitlements["max_monitored_investors"]
+        if target_investors == -1 and current_investors != -1:
+            benefits.append("Monitor unlimited investors")
+        elif target_investors != -1 and current_investors != -1 and target_investors > current_investors:
+            benefits.append(f"Monitor up to {target_investors} investors")
         
         # Evidence panel
         if target_entitlements["ai_evidence_panel_enabled"] and not current_entitlements["ai_evidence_panel_enabled"]:

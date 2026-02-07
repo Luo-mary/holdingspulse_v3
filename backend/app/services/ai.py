@@ -17,6 +17,11 @@ GENERIC INVESTOR SUPPORT:
 - Adapts analysis based on investor type and disclosure mechanism
 - Clearly references the disclosure source in outputs
 - Adjusts confidence levels based on transparency
+
+LOCALIZATION:
+- Supports multiple languages for AI responses
+- Language is passed from frontend via Accept-Language header
+- AI generates responses in the user's preferred language
 """
 import json
 import logging
@@ -26,6 +31,12 @@ import openai
 from anthropic import Anthropic
 import google.generativeai as genai
 from app.config import settings
+from app.services.language import (
+    get_language_instruction,
+    get_localized_disclaimer,
+    normalize_language_code,
+    DEFAULT_LANGUAGE,
+)
 from app.models.investor import (
     Investor,
     StrategyNote,
@@ -595,14 +606,20 @@ def build_evidence_for_rationale(
 async def generate_investor_summary(
     investor: Investor,
     changes: list[HoldingsChange],
+    language: str = DEFAULT_LANGUAGE,
 ) -> AISummaryResponse:
     """
     Generate AI summary for investor's holdings changes with evidence tracking.
-    
+
     Adapts analysis based on:
     - Investor type (ETF, Hedge Fund, etc.)
     - Disclosure mechanism (daily ETF, quarterly 13F, etc.)
     - Data frequency and completeness
+
+    Args:
+        investor: Investor model instance
+        changes: List of holdings changes to summarize
+        language: ISO 639-1 language code for response language (e.g., "en", "zh")
     """
     # Get disclosure context
     disclosure_context = get_disclosure_context(investor)
@@ -648,13 +665,16 @@ async def generate_investor_summary(
         limitations=limitations,
     )
     
-    # Call AI
-    response_text = await call_ai(prompt)
-    
+    # Call AI with language support
+    response_text = await call_ai(prompt, language=language)
+
+    # Get localized disclaimer
+    localized_disclaimer = get_localized_disclaimer(language)
+
     # Parse and validate response
     try:
         data = json.loads(response_text)
-        
+
         # Build response object
         response = AISummaryResponse(
             headline=data.get("headline", "Holdings Update"),
@@ -667,9 +687,9 @@ async def generate_investor_summary(
             ],
             evidence_panel=evidence_panel,
             limitations=data.get("limitations", limitations),
-            disclaimer=data.get("disclaimer", "This is not investment advice."),
+            disclaimer=data.get("disclaimer", localized_disclaimer),
         )
-        
+
         # Validate for compliance
         provided_signal_ids = evidence_builder.get_signal_ids()
         is_valid, errors = AIOutputValidator.validate_summary_response(
@@ -679,10 +699,10 @@ async def generate_investor_summary(
             logger.warning(f"AI summary validation warnings: {errors}")
             # Auto-fix disclaimer if needed
             if any("disclaimer" in e.lower() for e in errors):
-                response.disclaimer = "This is not investment advice."
-        
+                response.disclaimer = localized_disclaimer
+
         return response
-        
+
     except (json.JSONDecodeError, KeyError, ValueError) as e:
         logger.error(f"AI response parsing error: {e}")
         return AISummaryResponse(
@@ -694,7 +714,7 @@ async def generate_investor_summary(
             interpretation_notes=[],
             evidence_panel=evidence_panel,
             limitations=limitations,
-            disclaimer="This is not investment advice.",
+            disclaimer=localized_disclaimer,
         )
 
 
@@ -706,12 +726,23 @@ async def generate_company_rationale(
     strategy_notes: list[StrategyNote],
     price_data: list[MarketPrice],
     ticker: str | None = None,
+    language: str = DEFAULT_LANGUAGE,
 ) -> AICompanyRationaleResponse:
     """
     Generate AI rationale for investor's activity on a company with evidence tracking.
-    
+
     Adapts analysis based on disclosure type and available data.
     All rationales are hypotheses. We do NOT know actual intent.
+
+    Args:
+        investor: Investor model instance
+        company: Company model instance (optional)
+        actions: List of investor actions
+        changes: List of holdings changes
+        strategy_notes: List of strategy notes
+        price_data: List of market price data
+        ticker: Stock ticker symbol
+        language: ISO 639-1 language code for response language (e.g., "en", "zh")
     """
     # Get disclosure context
     disclosure_context = get_disclosure_context(investor)
@@ -784,14 +815,17 @@ async def generate_company_rationale(
         available_signals=evidence_builder.get_signals_for_prompt(),
         what_is_unknown=what_is_unknown,
     )
-    
-    # Call AI
-    response_text = await call_ai(prompt)
-    
+
+    # Call AI with language support
+    response_text = await call_ai(prompt, language=language)
+
+    # Get localized disclaimer
+    localized_disclaimer = get_localized_disclaimer(language)
+
     # Parse and validate response
     try:
         data = json.loads(response_text)
-        
+
         response = AICompanyRationaleResponse(
             company_overview=data.get("company_overview", (company.description if company else "") or ""),
             investor_activity_summary=data.get("investor_activity_summary", ""),
@@ -801,9 +835,9 @@ async def generate_company_rationale(
             patterns_vs_history=data.get("patterns_vs_history", "Insufficient historical data to compare."),
             evidence_panel=evidence_panel,
             what_is_unknown=data.get("what_is_unknown", what_is_unknown),
-            disclaimer=data.get("disclaimer", "Informational only, not investment advice."),
+            disclaimer=data.get("disclaimer", localized_disclaimer),
         )
-        
+
         # Validate for compliance
         provided_signal_ids = evidence_builder.get_signal_ids()
         is_valid, errors = AIOutputValidator.validate_rationale_response(
@@ -812,10 +846,10 @@ async def generate_company_rationale(
         if not is_valid:
             logger.warning(f"AI rationale validation warnings: {errors}")
             if any("disclaimer" in e.lower() for e in errors):
-                response.disclaimer = "Informational only, not investment advice."
-        
+                response.disclaimer = localized_disclaimer
+
         return response
-        
+
     except (json.JSONDecodeError, KeyError, ValueError) as e:
         logger.error(f"AI rationale parsing error: {e}")
         return AICompanyRationaleResponse(
@@ -848,16 +882,29 @@ def _strip_markdown_json(text: str) -> str:
     return text.strip()
 
 
-async def call_ai(prompt: str) -> str:
+async def call_ai(prompt: str, language: str = DEFAULT_LANGUAGE) -> str:
     """
     Call the configured AI provider with compliance-aware system prompt.
 
     Supports Gemini 3 (primary), OpenAI, and Anthropic Claude.
     Gemini 3 is the default for the Gemini 3 Hackathon submission.
+
+    Args:
+        prompt: The analysis prompt
+        language: ISO 639-1 language code for response language (e.g., "en", "zh", "es")
+
+    Returns:
+        AI-generated response text in the specified language
     """
+    # Get language instruction for non-English responses
+    language_instruction = get_language_instruction(language)
+    system_prompt = AI_SYSTEM_PROMPT
+    if language_instruction:
+        system_prompt = f"{AI_SYSTEM_PROMPT}\n\n{language_instruction}"
+
     if settings.ai_provider == "gemini" and gemini_model:
         # Use Gemini 3 - Google's latest model with enhanced reasoning
-        combined_prompt = f"{AI_SYSTEM_PROMPT}\n\n---\n\n{prompt}"
+        combined_prompt = f"{system_prompt}\n\n---\n\n{prompt}"
         response = await gemini_model.generate_content_async(
             combined_prompt,
             generation_config=genai.GenerationConfig(
@@ -871,7 +918,7 @@ async def call_ai(prompt: str) -> str:
         response = await openai_client.chat.completions.create(
             model=settings.ai_model,
             messages=[
-                {"role": "system", "content": AI_SYSTEM_PROMPT},
+                {"role": "system", "content": system_prompt},
                 {"role": "user", "content": prompt},
             ],
             temperature=0.2,
@@ -882,7 +929,7 @@ async def call_ai(prompt: str) -> str:
     elif settings.ai_provider == "anthropic" and anthropic_client:
         response = anthropic_client.messages.create(
             model="claude-3-sonnet-20240229",
-            system=AI_SYSTEM_PROMPT,
+            system=system_prompt,
             max_tokens=2000,
             messages=[
                 {"role": "user", "content": prompt},
@@ -892,6 +939,7 @@ async def call_ai(prompt: str) -> str:
 
     else:
         logger.warning("No AI API configured - returning mock response")
+        disclaimer = get_localized_disclaimer(language)
         return json.dumps({
             "headline": "Holdings Update Available",
             "what_changed": ["Position changes detected - API not configured for detailed analysis"],
@@ -900,7 +948,7 @@ async def call_ai(prompt: str) -> str:
             "observations": ["Data available for review"],
             "interpretation_notes": [],
             "limitations": "AI summary unavailable - API key not configured.",
-            "disclaimer": "This is not investment advice.",
+            "disclaimer": disclaimer,
         })
 
 

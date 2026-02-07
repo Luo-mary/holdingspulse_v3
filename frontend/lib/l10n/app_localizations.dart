@@ -113,7 +113,7 @@ abstract class AppLocalizations {
   /// The name of the application
   ///
   /// In en, this message translates to:
-  /// **'HoldingsPulse'**
+  /// **'WhyTheyBuy'**
   String get appName;
 
   /// Home navigation label
@@ -631,6 +631,462 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sign In'**
   String get signIn;
+
+  /// No description provided for @portfolioOverview.
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio Overview'**
+  String get portfolioOverview;
+
+  /// No description provided for @sectorBreakdownActivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Sector breakdown & recent activity'**
+  String get sectorBreakdownActivity;
+
+  /// No description provided for @totalHoldings.
+  ///
+  /// In en, this message translates to:
+  /// **'Total Holdings'**
+  String get totalHoldings;
+
+  /// No description provided for @changes30d.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes (30d)'**
+  String get changes30d;
+
+  /// No description provided for @lastUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Last Update'**
+  String get lastUpdate;
+
+  /// No description provided for @latestSnapshot.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest snapshot'**
+  String get latestSnapshot;
+
+  /// No description provided for @positions.
+  ///
+  /// In en, this message translates to:
+  /// **'positions'**
+  String get positions;
+
+  /// No description provided for @sectorAllocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Sector Allocation'**
+  String get sectorAllocation;
+
+  /// No description provided for @recentActivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent Activity'**
+  String get recentActivity;
+
+  /// No description provided for @noHoldingsDataYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No holdings data available yet. Data will appear after the next ingestion cycle.'**
+  String get noHoldingsDataYet;
+
+  /// No description provided for @moreSectors.
+  ///
+  /// In en, this message translates to:
+  /// **'+{count} more sectors'**
+  String moreSectors(int count);
+
+  /// No description provided for @holdingsSnapshot.
+  ///
+  /// In en, this message translates to:
+  /// **'Holdings Snapshot'**
+  String get holdingsSnapshot;
+
+  /// No description provided for @noHoldingsData.
+  ///
+  /// In en, this message translates to:
+  /// **'No holdings data available'**
+  String get noHoldingsData;
+
+  /// No description provided for @ticker.
+  ///
+  /// In en, this message translates to:
+  /// **'Ticker'**
+  String get ticker;
+
+  /// No description provided for @weight.
+  ///
+  /// In en, this message translates to:
+  /// **'Weight'**
+  String get weight;
+
+  /// No description provided for @value.
+  ///
+  /// In en, this message translates to:
+  /// **'Value'**
+  String get value;
+
+  /// No description provided for @showTop10.
+  ///
+  /// In en, this message translates to:
+  /// **'Show top 10'**
+  String get showTop10;
+
+  /// No description provided for @viewAllHoldings.
+  ///
+  /// In en, this message translates to:
+  /// **'View all {count} holdings'**
+  String viewAllHoldings(int count);
+
+  /// No description provided for @basedOnPublicDisclosures.
+  ///
+  /// In en, this message translates to:
+  /// **'Based on publicly disclosed holdings. This is not investment advice.'**
+  String get basedOnPublicDisclosures;
+
+  /// No description provided for @portfolioOverviewUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio overview unavailable. Connect to backend to see sector breakdown and recent activity.'**
+  String get portfolioOverviewUnavailable;
+
+  /// No description provided for @holdingsChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Holdings Changes'**
+  String get holdingsChanges;
+
+  /// No description provided for @last30Days.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 30 days'**
+  String get last30Days;
+
+  /// No description provided for @cancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancel;
+
+  /// No description provided for @selectForReport.
+  ///
+  /// In en, this message translates to:
+  /// **'Select for Report'**
+  String get selectForReport;
+
+  /// No description provided for @nChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} changes'**
+  String nChanges(int count);
+
+  /// No description provided for @noChangesLast30Days.
+  ///
+  /// In en, this message translates to:
+  /// **'No changes in the last 30 days'**
+  String get noChangesLast30Days;
+
+  /// No description provided for @topBuys.
+  ///
+  /// In en, this message translates to:
+  /// **'Top Buys'**
+  String get topBuys;
+
+  /// No description provided for @topSells.
+  ///
+  /// In en, this message translates to:
+  /// **'Top Sells'**
+  String get topSells;
+
+  /// No description provided for @hideMoreChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide {count} more changes'**
+  String hideMoreChanges(int count);
+
+  /// No description provided for @showMoreChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Show {count} more changes'**
+  String showMoreChanges(int count);
+
+  /// No description provided for @nSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} selected'**
+  String nSelected(int count);
+
+  /// No description provided for @clear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get clear;
+
+  /// No description provided for @generateReport.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate Report'**
+  String get generateReport;
+
+  /// No description provided for @shares.
+  ///
+  /// In en, this message translates to:
+  /// **'shares'**
+  String get shares;
+
+  /// No description provided for @estimated.
+  ///
+  /// In en, this message translates to:
+  /// **'Est.'**
+  String get estimated;
+
+  /// No description provided for @aiReasoningLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'AI Reasoning Limit'**
+  String get aiReasoningLimit;
+
+  /// No description provided for @freeUserReasoningLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Free users can access AI reasoning for the Top 5 Buys and Top 5 Sells. Upgrade to Pro for unlimited AI analysis on all transactions.'**
+  String get freeUserReasoningLimit;
+
+  /// No description provided for @evidence.
+  ///
+  /// In en, this message translates to:
+  /// **'Evidence'**
+  String get evidence;
+
+  /// No description provided for @possibleRationales.
+  ///
+  /// In en, this message translates to:
+  /// **'Possible Rationales'**
+  String get possibleRationales;
+
+  /// No description provided for @hypothesis.
+  ///
+  /// In en, this message translates to:
+  /// **'Hypothesis'**
+  String get hypothesis;
+
+  /// No description provided for @aiReasoningUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'AI reasoning unavailable'**
+  String get aiReasoningUnavailable;
+
+  /// No description provided for @connectBackendForAi.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to backend with AI keys configured to see LLM-generated evidence and hypotheses for this stock.'**
+  String get connectBackendForAi;
+
+  /// No description provided for @failedToLoadInvestor.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to load investor'**
+  String get failedToLoadInvestor;
+
+  /// No description provided for @generatingAnalysis.
+  ///
+  /// In en, this message translates to:
+  /// **'Generating Sequential Analysis'**
+  String get generatingAnalysis;
+
+  /// No description provided for @fundamental.
+  ///
+  /// In en, this message translates to:
+  /// **'Fundamental'**
+  String get fundamental;
+
+  /// No description provided for @news.
+  ///
+  /// In en, this message translates to:
+  /// **'News'**
+  String get news;
+
+  /// No description provided for @market.
+  ///
+  /// In en, this message translates to:
+  /// **'Market'**
+  String get market;
+
+  /// No description provided for @technical.
+  ///
+  /// In en, this message translates to:
+  /// **'Technical'**
+  String get technical;
+
+  /// No description provided for @debate.
+  ///
+  /// In en, this message translates to:
+  /// **'Debate'**
+  String get debate;
+
+  /// No description provided for @risk.
+  ///
+  /// In en, this message translates to:
+  /// **'Risk'**
+  String get risk;
+
+  /// No description provided for @analysisUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Analysis Unavailable'**
+  String get analysisUnavailable;
+
+  /// No description provided for @retry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get retry;
+
+  /// No description provided for @disclaimersLimitations.
+  ///
+  /// In en, this message translates to:
+  /// **'Disclaimers & Limitations'**
+  String get disclaimersLimitations;
+
+  /// No description provided for @whatWeDontKnow.
+  ///
+  /// In en, this message translates to:
+  /// **'What We Don\'t Know'**
+  String get whatWeDontKnow;
+
+  /// No description provided for @myInvestors.
+  ///
+  /// In en, this message translates to:
+  /// **'My Investors'**
+  String get myInvestors;
+
+  /// No description provided for @nTracked.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} tracked'**
+  String nTracked(int count);
+
+  /// No description provided for @defaultLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'DEFAULT'**
+  String get defaultLabel;
+
+  /// No description provided for @noInvestorsTrackedYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No investors tracked yet'**
+  String get noInvestorsTrackedYet;
+
+  /// No description provided for @addInvestorsToTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Add investors to track their holdings and get AI-powered insights.'**
+  String get addInvestorsToTrack;
+
+  /// No description provided for @addYourFirstInvestor.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Your First Investor'**
+  String get addYourFirstInvestor;
+
+  /// No description provided for @addToWatchlist.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to Watchlist'**
+  String get addToWatchlist;
+
+  /// No description provided for @addToWatchlistQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to Watchlist?'**
+  String get addToWatchlistQuestion;
+
+  /// No description provided for @addToWatchlistDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Add \"{name}\" to your watchlist to view their transactions and AI reasoning.'**
+  String addToWatchlistDescription(String name);
+
+  /// No description provided for @onlyWatchlistedInvestors.
+  ///
+  /// In en, this message translates to:
+  /// **'Only watchlisted investors show transactions & AI insights.'**
+  String get onlyWatchlistedInvestors;
+
+  /// No description provided for @addedToWatchlist.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} added to your watchlist'**
+  String addedToWatchlist(String name);
+
+  /// No description provided for @failedToAddInvestor.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to add investor'**
+  String get failedToAddInvestor;
+
+  /// No description provided for @investorLimitReached.
+  ///
+  /// In en, this message translates to:
+  /// **'Investor Limit Reached'**
+  String get investorLimitReached;
+
+  /// No description provided for @freeUserLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Free users can track up to {count} investors. Upgrade to Pro to track up to 10 investors.'**
+  String freeUserLimit(int count);
+
+  /// No description provided for @proUserLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Pro users can track up to {count} investors. Upgrade to Pro+ for unlimited tracking.'**
+  String proUserLimit(int count);
+
+  /// No description provided for @trackingLimitMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve reached your tracking limit of {count} investors.'**
+  String trackingLimitMessage(int count);
+
+  /// No description provided for @viewPlans.
+  ///
+  /// In en, this message translates to:
+  /// **'View Plans'**
+  String get viewPlans;
+
+  /// No description provided for @forEducationalPurposes.
+  ///
+  /// In en, this message translates to:
+  /// **'For educational purposes only. Not investment advice.'**
+  String get forEducationalPurposes;
+
+  /// No description provided for @changeTypeNew.
+  ///
+  /// In en, this message translates to:
+  /// **'NEW'**
+  String get changeTypeNew;
+
+  /// No description provided for @changeTypeAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'ADDED'**
+  String get changeTypeAdded;
+
+  /// No description provided for @changeTypeReduced.
+  ///
+  /// In en, this message translates to:
+  /// **'REDUCED'**
+  String get changeTypeReduced;
+
+  /// No description provided for @changeTypeSold.
+  ///
+  /// In en, this message translates to:
+  /// **'SOLD'**
+  String get changeTypeSold;
 }
 
 class _AppLocalizationsDelegate

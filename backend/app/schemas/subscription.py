@@ -19,6 +19,7 @@ from app.models.subscription import (
     NotificationFrequency,
     TierEntitlements,
     TierPricing,
+    DEFAULT_FREE_INVESTOR_SLUG,
 )
 
 
@@ -69,7 +70,10 @@ class EntitlementsResponse(BaseModel):
     ai_cross_investor_insights: bool = Field(
         description="Cross-investor analysis for companies"
     )
-    
+    ai_reasoning_top_n_limit: int = Field(
+        description="AI reasoning limit for transactions (-1 = unlimited)"
+    )
+
     # History & Export
     history_days: int = Field(description="Days of history accessible (-1 = unlimited)")
     export_enabled: bool = Field(description="Can export data")
@@ -107,7 +111,14 @@ class SubscriptionResponse(BaseModel):
     transparency_score_visible: bool
     history_days: int
     export_enabled: bool
-    
+    ai_reasoning_limit: int = Field(
+        description="AI reasoning limit (-1 for unlimited, or max rank for free tier)"
+    )
+    default_investor_slug: str = Field(
+        default=DEFAULT_FREE_INVESTOR_SLUG,
+        description="Default investor that is always free for all users"
+    )
+
     # Billing info
     current_period_start: datetime | None
     current_period_end: datetime | None
@@ -391,8 +402,8 @@ def build_tier_info(tier: SubscriptionTier) -> TierInfo:
             stripe_price_id_yearly=pricing["stripe_price_id_yearly"],
             features=[
                 TierFeature(
-                    name="Monitor 50+ Investors",
-                    description="Track holdings changes for up to 50 investors",
+                    name="Unlimited Investors",
+                    description="Track holdings changes for unlimited investors",
                     included=True,
                     highlight=True,
                 ),
@@ -436,7 +447,7 @@ def build_tier_info(tier: SubscriptionTier) -> TierInfo:
                     highlight=True,
                 ),
             ],
-            max_investors=50,
+            max_investors=-1,  # Unlimited
             max_hypotheses=5,
             history_days=-1,
             is_popular=False,

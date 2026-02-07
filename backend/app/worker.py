@@ -4,11 +4,14 @@ from celery.schedules import crontab
 
 from app.config import settings
 
+# Get Redis URL (supports both direct URL and component-based config)
+redis_url = settings.get_redis_url()
+
 # Create Celery app
 celery_app = Celery(
     "holdingspulse",
-    broker=settings.redis_url,
-    backend=settings.redis_url,
+    broker=redis_url,
+    backend=redis_url,
     include=[
         "app.tasks.ingestion",
         "app.tasks.notifications",

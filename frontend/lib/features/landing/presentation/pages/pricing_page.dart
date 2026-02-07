@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
 
-/// Pricing page for HoldingsPulse with distinct Web and Mobile versions.
+/// Pricing page for WhyTheyBuy with distinct Web and Mobile versions.
 ///
 /// IMPORTANT PRINCIPLES:
 /// - Tone: Calm, professional, trust-focused, institutional
@@ -61,7 +61,7 @@ class _PricingPageState extends State<PricingPage> {
               ),
             ),
             const SizedBox(width: 8),
-            const Text('HoldingsPulse'),
+            const Text('WhyTheyBuy'),
           ],
         ),
       ),
@@ -164,7 +164,7 @@ class _PricingPageState extends State<PricingPage> {
               border: Border.all(color: AppColors.border),
             ),
             child: Text(
-              'HoldingsPulse provides structured access to publicly disclosed investor holdings, '
+              'WhyTheyBuy provides structured access to publicly disclosed investor holdings, '
               'with transparency indicators, evidence-based AI summaries, and clearly stated limitations. '
               'Higher tiers offer deeper insight into data quality and confidence levels — not trading advantages.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -187,7 +187,7 @@ class _PricingPageState extends State<PricingPage> {
       price: '€0',
       period: '/month',
       features: const [
-        _FeatureItem(text: 'Track 1 investor'),
+        _FeatureItem(text: 'Track 2 investors (includes Berkshire Hathaway)'),
         _FeatureItem(
             text:
                 'View basic holdings changes (new, increased, reduced, sold)'),
@@ -196,7 +196,7 @@ class _PricingPageState extends State<PricingPage> {
           hasTooltip: true,
           tooltipText: _TooltipTexts.transparencyScore,
         ),
-        _FeatureItem(text: 'One high-level AI-generated summary per update'),
+        _FeatureItem(text: 'AI reasoning for Top 5 Buys + Top 5 Sells'),
         _FeatureItem(text: 'Weekly email digest'),
       ],
       lockedFeatures: [
@@ -239,7 +239,7 @@ class _PricingPageState extends State<PricingPage> {
           tooltipText: _TooltipTexts.transparencyScore,
           suffix: '(frequency, delay, granularity)',
         ),
-        _FeatureItem(text: 'AI summaries with multiple hypotheses'),
+        _FeatureItem(text: 'Unlimited AI reasoning for all transactions'),
         _FeatureItem(
           text: 'Evidence Panel',
           hasTooltip: true,
@@ -278,7 +278,7 @@ class _PricingPageState extends State<PricingPage> {
       badge: 'RESEARCH',
       badgeColor: AppColors.info,
       features: const [
-        _FeatureItem(text: 'Track 20+ investors'),
+        _FeatureItem(text: 'Unlimited investors'),
         _FeatureItem(
           text: 'Full transparency breakdown by dimension',
           hasTooltip: true,
@@ -333,7 +333,7 @@ class _PricingPageState extends State<PricingPage> {
             },
             children: [
               _buildTableHeader(),
-              _buildTableRow('Investors tracked', '1', 'Up to 10', '20+'),
+              _buildTableRow('Investors tracked', '2', 'Up to 10', 'Unlimited'),
               _buildTableRowWithTooltip(
                 'Transparency visibility',
                 _TooltipTexts.transparencyScore,
@@ -341,8 +341,8 @@ class _PricingPageState extends State<PricingPage> {
                 'Full score',
                 'Full breakdown',
               ),
-              _buildTableRow('AI hypotheses depth', 'Single summary',
-                  'Multiple', 'Multiple'),
+              _buildTableRow('AI reasoning access', 'Top 5 only',
+                  'Unlimited', 'Unlimited'),
               _buildTableRowWithTooltip(
                 'Evidence Panel',
                 _TooltipTexts.evidencePanel,
@@ -400,7 +400,7 @@ class _PricingPageState extends State<PricingPage> {
           ),
           const SizedBox(height: 12),
           Text(
-            'HoldingsPulse provides financial information and analytical tools only. '
+            'WhyTheyBuy provides financial information and analytical tools only. '
             'It does not provide investment advice, financial recommendations, or portfolio management. '
             'AI-generated content represents hypothetical interpretations based on publicly available data '
             'and may be incomplete or inaccurate. '
@@ -485,12 +485,12 @@ class _PricingPageState extends State<PricingPage> {
       price: '€0',
       period: '/month',
       bulletPoints: const [
-        _MobileBulletPoint(text: '1 investor'),
+        _MobileBulletPoint(text: '2 investors (incl. Berkshire)'),
         _MobileBulletPoint(text: 'Basic holdings changes'),
         _MobileBulletPoint(
-          text: 'Transparency label',
+          text: 'AI reasoning (Top 5 only)',
           hasInfoIcon: true,
-          infoText: _TooltipTexts.transparencyScoreMobile,
+          infoText: 'Free users can access AI reasoning for Top 5 Buys and Top 5 Sells only.',
         ),
         _MobileBulletPoint(text: 'Weekly summary'),
       ],
@@ -510,12 +510,12 @@ class _PricingPageState extends State<PricingPage> {
       bulletPoints: const [
         _MobileBulletPoint(text: 'Up to 10 investors'),
         _MobileBulletPoint(
-          text: 'Full transparency score',
+          text: 'Unlimited AI reasoning',
           hasInfoIcon: true,
-          infoText: _TooltipTexts.transparencyScoreMobile,
+          infoText: 'Access AI reasoning for all transactions, not just Top 5.',
         ),
         _MobileBulletPoint(
-          text: 'AI explanations with evidence',
+          text: 'Evidence Panel',
           hasInfoIcon: true,
           infoText: _TooltipTexts.evidencePanelMobile,
         ),
@@ -536,7 +536,7 @@ class _PricingPageState extends State<PricingPage> {
       period: '/month',
       yearlyNote: _isYearly ? '€390/year' : null,
       bulletPoints: const [
-        _MobileBulletPoint(text: '20+ investors'),
+        _MobileBulletPoint(text: 'Unlimited investors'),
         _MobileBulletPoint(
           text: 'Full transparency breakdown',
           hasInfoIcon: true,
@@ -597,7 +597,7 @@ class _PricingPageState extends State<PricingPage> {
             if (_showMobileDisclaimer) ...[
               const SizedBox(height: 12),
               Text(
-                'HoldingsPulse provides financial information only. '
+                'WhyTheyBuy provides financial information only. '
                 'AI analysis may be incomplete or inaccurate. '
                 'Investing involves risk, including loss of principal.',
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(

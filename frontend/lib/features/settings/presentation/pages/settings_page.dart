@@ -17,6 +17,9 @@ class SettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Watch locale to rebuild when language changes
+    ref.watch(localeProvider);
+
     final authState = ref.watch(authStateProvider);
     final isDesktop = MediaQuery.of(context).size.width >= 1024;
     final l10n = AppLocalizations.of(context)!;
@@ -361,7 +364,7 @@ class SettingsPage extends ConsumerWidget {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'HoldingsPulse v1.0.0',
+                    'WhyTheyBuy v1.0.0',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: AppColors.textTertiary,
                         ),
@@ -557,7 +560,7 @@ class SettingsPage extends ConsumerWidget {
                   _HelpItem(
                     icon: Icons.play_circle_outline,
                     title: 'Getting Started',
-                    description: 'Learn the basics of HoldingsPulse',
+                    description: 'Learn the basics of WhyTheyBuy',
                     onTap: () {},
                   ),
                   _HelpItem(
@@ -721,7 +724,7 @@ class SettingsPage extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Your feedback helps us improve HoldingsPulse',
+              'Your feedback helps us improve WhyTheyBuy',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: AppColors.textSecondary,
                   ),

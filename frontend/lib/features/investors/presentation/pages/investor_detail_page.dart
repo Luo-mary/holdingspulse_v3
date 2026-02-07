@@ -1,14 +1,21 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/providers/cache_provider.dart';
+import '../../../../core/providers/locale_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/evidence_panel.dart';
 import '../../../../core/widgets/disclaimer_block.dart';
 import '../../../../core/widgets/transparency_badge.dart';
+import '../../../../core/widgets/upgrade_prompt.dart';
+import '../../../../l10n/app_localizations.dart';
+import '../../../subscription/providers/subscription_provider.dart';
+import '../../../subscription/models/subscription_model.dart';
 import '../../providers/investor_detail_provider.dart';
+import '../../providers/combined_report_provider.dart';
+import '../widgets/multi_agent_reasoning_sheet.dart';
+import '../widgets/combined_transaction_report_sheet.dart';
 
 // ============================================================================
 // MAIN PAGE
@@ -21,7 +28,6 @@ import '../../providers/investor_detail_provider.dart';
 /// 1. Executive AI Summary (expanded) - Headline, highlights, hypothetical language
 /// 2. Holdings Changes (expanded) - Per-stock cards with embedded trades & evidence
 /// 3. Holdings Snapshot (collapsed) - Top holdings table
-/// 4. Report (collapsed) - Generate/export
 class InvestorDetailPage extends ConsumerStatefulWidget {
   final String investorId;
 
@@ -36,7 +42,6 @@ class _InvestorDetailPageState extends ConsumerState<InvestorDetailPage> {
   final Map<int, bool> _expandedSections = {
     1: true, // Executive Summary / Portfolio Overview - expanded
     2: true, // Holdings Changes - expanded
-    4: false, // Report - collapsed
   };
 
   // Per-stock state
@@ -66,6 +71,10 @@ class _InvestorDetailPageState extends ConsumerState<InvestorDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Watch locale to rebuild when language changes (same pattern as settings_page.dart)
+    ref.watch(localeProvider);
+    final l10n = AppLocalizations.of(context)!;
+
     final isDesktop = MediaQuery.of(context).size.width >= 1024;
     final investorAsync = ref.watch(investorDetailProvider(widget.investorId));
     final changesAsync = ref.watch(investorChangesProvider(widget.investorId));
@@ -74,13 +83,26 @@ class _InvestorDetailPageState extends ConsumerState<InvestorDetailPage> {
       backgroundColor: AppColors.background,
       body: investorAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, __) => const Center(child: Text('Failed to load investor')),
+        error: (_, __) => Center(child: Text(l10n.failedToLoadInvestor)),
         data: (investor) {
           final stockChanges = changesAsync.valueOrNull ?? [];
           final isChangesLoading = changesAsync.isLoading;
 
-          return SingleChildScrollView(
-            padding: EdgeInsets.all(isDesktop ? 32 : 20),
+          return RefreshIndicator(
+            onRefresh: () async {
+              // Clear TTL cache first
+              clearInvestorCache(ref, widget.investorId);
+              // Then invalidate Riverpod providers to force re-fetch
+              ref.invalidate(investorDetailProvider(widget.investorId));
+              ref.invalidate(investorChangesProvider(widget.investorId));
+              ref.invalidate(portfolioOverviewProvider(widget.investorId));
+              ref.invalidate(investorHoldingsProvider(widget.investorId));
+              // Wait for data to reload
+              await ref.read(investorDetailProvider(widget.investorId).future);
+            },
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.all(isDesktop ? 32 : 20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -88,6 +110,7 @@ class _InvestorDetailPageState extends ConsumerState<InvestorDetailPage> {
                 _HeaderSection(
                   investor: investor,
                   onBack: () => context.go('/home'),
+                  l10n: l10n,
                 ),
                 const SizedBox(height: 24),
 
@@ -101,6 +124,7 @@ class _InvestorDetailPageState extends ConsumerState<InvestorDetailPage> {
                 // Section 2: Holdings Changes (with per-stock trades & evidence)
                 _HoldingsChangesSection(
                   investorId: widget.investorId,
+                  investorName: investor['name'] ?? 'Unknown Investor',
                   isExpanded: _expandedSections[2]!,
                   onToggle: () => _toggleSection(2),
                   stockChanges: stockChanges,
@@ -109,18 +133,11 @@ class _InvestorDetailPageState extends ConsumerState<InvestorDetailPage> {
                   onToggleStockFlip: _toggleStockFlip,
                 ),
 
-                // Section 4: Report
-                _ReportSection(
-                  investorId: widget.investorId,
-                  investor: investor,
-                  isExpanded: _expandedSections[4]!,
-                  onToggle: () => _toggleSection(4),
-                ),
-
                 const SizedBox(height: 32),
               ],
             ),
-          );
+          ),
+        );
         },
       ),
     );
@@ -134,10 +151,12 @@ class _InvestorDetailPageState extends ConsumerState<InvestorDetailPage> {
 class _HeaderSection extends StatelessWidget {
   final Map<String, dynamic> investor;
   final VoidCallback onBack;
+  final AppLocalizations l10n;
 
   const _HeaderSection({
     required this.investor,
     required this.onBack,
+    required this.l10n,
   });
 
   @override
@@ -234,8 +253,8 @@ class _HeaderSection extends StatelessWidget {
         const SizedBox(height: 16),
 
         // Disclaimer banner (always visible)
-        const DisclaimerBanner(
-          text: 'For educational purposes only. Not investment advice.',
+        DisclaimerBanner(
+          text: l10n.forEducationalPurposes,
         ),
         const SizedBox(height: 16),
 
@@ -243,17 +262,17 @@ class _HeaderSection extends StatelessWidget {
         Row(
           children: [
             _StatBox(
-              label: 'Total Holdings',
+              label: l10n.totalHoldings,
               value: '${investor['totalHoldings']}',
             ),
             const SizedBox(width: 12),
             _StatBox(
-              label: 'Changes (30d)',
+              label: l10n.changes30d,
               value: '${investor['changes30d']}',
             ),
             const SizedBox(width: 12),
             _StatBox(
-              label: 'Last Update',
+              label: l10n.lastUpdate,
               value: investor['lastUpdate'],
             ),
           ],
@@ -365,14 +384,18 @@ class _ExecutiveSummarySectionState
 
   @override
   Widget build(BuildContext context) {
+    // Use provider-based localization to ensure proper rebuilding
+    ref.watch(localeProvider);
+    final l10n = AppLocalizations.of(context)!;
+
     final overviewAsync = ref.watch(portfolioOverviewProvider(widget.investorId));
 
     return _ExpandableSection(
-      title: 'Portfolio Overview',
+      title: l10n.portfolioOverview,
       icon: Icons.pie_chart_outline,
       isExpanded: widget.isExpanded,
       onToggle: widget.onToggle,
-      subtitle: 'Sector breakdown & recent activity',
+      subtitle: l10n.sectorBreakdownActivity,
       child: overviewAsync.when(
         loading: () => const Center(
           child: Padding(
@@ -390,6 +413,8 @@ class _ExecutiveSummarySectionState
   }
 
   Widget _buildOverviewContent(Map<String, dynamic> data) {
+    ref.watch(localeProvider);
+    final l10n = AppLocalizations.of(context)!;
     final sectors =
         (data['sector_breakdown'] as List?)?.cast<Map<String, dynamic>>() ?? [];
     final recentChanges =
@@ -411,7 +436,7 @@ class _ExecutiveSummarySectionState
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Text(
-              'Latest snapshot: $snapshotDate  ·  $totalPositions positions',
+              '${l10n?.latestSnapshot ?? 'Latest snapshot'}: $snapshotDate  ·  $totalPositions ${l10n?.positions ?? 'positions'}',
               style: const TextStyle(
                 color: AppColors.textTertiary,
                 fontSize: 11,
@@ -421,9 +446,9 @@ class _ExecutiveSummarySectionState
 
         // Sector breakdown bar chart
         if (sectors.isNotEmpty) ...[
-          const Text(
-            'Sector Allocation',
-            style: TextStyle(
+          Text(
+            l10n?.sectorAllocation ?? 'Sector Allocation',
+            style: const TextStyle(
               color: AppColors.textPrimary,
               fontSize: 13,
               fontWeight: FontWeight.w600,
@@ -439,7 +464,7 @@ class _ExecutiveSummarySectionState
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                '+${sectors.length - 8} more sectors',
+                l10n?.moreSectors(sectors.length - 8) ?? '+${sectors.length - 8} more sectors',
                 style: const TextStyle(
                   color: AppColors.textTertiary,
                   fontSize: 11,
@@ -450,9 +475,9 @@ class _ExecutiveSummarySectionState
         ],
 
         // Recent changes summary
-        const Text(
-          'Recent Activity',
-          style: TextStyle(
+        Text(
+          l10n?.recentActivity ?? 'Recent Activity',
+          style: const TextStyle(
             color: AppColors.textPrimary,
             fontSize: 13,
             fontWeight: FontWeight.w600,
@@ -494,15 +519,15 @@ class _ExecutiveSummarySectionState
               color: AppColors.backgroundAlt,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(Icons.info_outline,
+                const Icon(Icons.info_outline,
                     color: AppColors.textTertiary, size: 16),
-                SizedBox(width: 8),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'No holdings data available yet. Data will appear after the next ingestion cycle.',
-                    style: TextStyle(
+                    l10n?.noHoldingsDataYet ?? 'No holdings data available yet. Data will appear after the next ingestion cycle.',
+                    style: const TextStyle(
                       color: AppColors.textTertiary,
                       fontSize: 13,
                     ),
@@ -519,7 +544,7 @@ class _ExecutiveSummarySectionState
         // Disclaimer
         const SizedBox(height: 12),
         Text(
-          'Based on publicly disclosed holdings. This is not investment advice.',
+          l10n?.basedOnPublicDisclosures ?? 'Based on publicly disclosed holdings. This is not investment advice.',
           style: TextStyle(
             color: AppColors.textTertiary.withValues(alpha: 0.7),
             fontSize: 10,
@@ -531,6 +556,8 @@ class _ExecutiveSummarySectionState
   }
 
   Widget _buildHoldingsSnapshot() {
+    ref.watch(localeProvider);
+    final l10n = AppLocalizations.of(context)!;
     final holdingsAsync =
         ref.watch(investorHoldingsProvider(widget.investorId));
     final holdings = holdingsAsync.valueOrNull ?? [];
@@ -557,9 +584,9 @@ class _ExecutiveSummarySectionState
                   size: 20,
                 ),
                 const SizedBox(width: 4),
-                const Text(
-                  'Holdings Snapshot',
-                  style: TextStyle(
+                Text(
+                  l10n?.holdingsSnapshot ?? 'Holdings Snapshot',
+                  style: const TextStyle(
                     color: AppColors.textPrimary,
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -568,7 +595,7 @@ class _ExecutiveSummarySectionState
                 const SizedBox(width: 8),
                 if (holdings.isNotEmpty)
                   Text(
-                    '${holdings.length} positions',
+                    '${holdings.length} ${l10n?.positions ?? 'positions'}',
                     style: const TextStyle(
                       color: AppColors.textTertiary,
                       fontSize: 11,
@@ -589,12 +616,12 @@ class _ExecutiveSummarySectionState
               ),
             )
           else if (holdings.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
+            Padding(
+              padding: const EdgeInsets.all(24),
               child: Center(
                 child: Text(
-                  'No holdings data available',
-                  style: TextStyle(
+                  l10n?.noHoldingsData ?? 'No holdings data available',
+                  style: const TextStyle(
                     color: AppColors.textTertiary,
                     fontSize: 13,
                   ),
@@ -609,9 +636,9 @@ class _ExecutiveSummarySectionState
                 color: AppColors.backgroundAlt,
                 borderRadius: BorderRadius.circular(6),
               ),
-              child: const Row(
+              child: Row(
                 children: [
-                  SizedBox(
+                  const SizedBox(
                     width: 24,
                     child: Text('#',
                       style: TextStyle(
@@ -621,8 +648,8 @@ class _ExecutiveSummarySectionState
                     ),
                   ),
                   Expanded(
-                    child: Text('Ticker',
-                      style: TextStyle(
+                    child: Text(l10n?.ticker ?? 'Ticker',
+                      style: const TextStyle(
                         color: AppColors.textTertiary,
                         fontSize: 11,
                       ),
@@ -630,8 +657,8 @@ class _ExecutiveSummarySectionState
                   ),
                   SizedBox(
                     width: 60,
-                    child: Text('Weight',
-                      style: TextStyle(
+                    child: Text(l10n?.weight ?? 'Weight',
+                      style: const TextStyle(
                         color: AppColors.textTertiary,
                         fontSize: 11,
                       ),
@@ -640,8 +667,8 @@ class _ExecutiveSummarySectionState
                   ),
                   SizedBox(
                     width: 70,
-                    child: Text('Value',
-                      style: TextStyle(
+                    child: Text(l10n?.value ?? 'Value',
+                      style: const TextStyle(
                         color: AppColors.textTertiary,
                         fontSize: 11,
                       ),
@@ -671,8 +698,8 @@ class _ExecutiveSummarySectionState
                       setState(() => _showAllHoldings = !_showAllHoldings),
                   child: Text(
                     _showAllHoldings
-                        ? 'Show top 10'
-                        : 'View all ${holdings.length} holdings',
+                        ? (l10n?.showTop10 ?? 'Show top 10')
+                        : (l10n?.viewAllHoldings(holdings.length) ?? 'View all ${holdings.length} holdings'),
                     style: const TextStyle(
                       color: AppColors.primary,
                       fontSize: 13,
@@ -688,20 +715,22 @@ class _ExecutiveSummarySectionState
   }
 
   Widget _buildFallbackContent() {
+    ref.watch(localeProvider);
+    final l10n = AppLocalizations.of(context)!;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppColors.backgroundAlt,
         borderRadius: BorderRadius.circular(8),
       ),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(Icons.cloud_off, color: AppColors.textTertiary, size: 18),
-          SizedBox(width: 8),
+          const Icon(Icons.cloud_off, color: AppColors.textTertiary, size: 18),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Portfolio overview unavailable. Connect to backend to see sector breakdown and recent activity.',
-              style: TextStyle(
+              l10n.portfolioOverviewUnavailable,
+              style: const TextStyle(
                 color: AppColors.textTertiary,
                 fontSize: 13,
               ),
@@ -833,8 +862,9 @@ class _ChangeBadge extends StatelessWidget {
 // SECTION 2: HOLDINGS CHANGES (Redesigned with per-stock cards)
 // ============================================================================
 
-class _HoldingsChangesSection extends StatefulWidget {
+class _HoldingsChangesSection extends ConsumerStatefulWidget {
   final String investorId;
+  final String investorName;
   final bool isExpanded;
   final VoidCallback onToggle;
   final List<StockChangeItem> stockChanges;
@@ -844,6 +874,7 @@ class _HoldingsChangesSection extends StatefulWidget {
 
   const _HoldingsChangesSection({
     required this.investorId,
+    required this.investorName,
     required this.isExpanded,
     required this.onToggle,
     required this.stockChanges,
@@ -853,11 +884,11 @@ class _HoldingsChangesSection extends StatefulWidget {
   });
 
   @override
-  State<_HoldingsChangesSection> createState() =>
+  ConsumerState<_HoldingsChangesSection> createState() =>
       _HoldingsChangesSectionState();
 }
 
-class _HoldingsChangesSectionState extends State<_HoldingsChangesSection> {
+class _HoldingsChangesSectionState extends ConsumerState<_HoldingsChangesSection> {
   bool _showRest = false;
 
   /// Parse absolute numeric value from formatted shares string like "+3,883,145"
@@ -866,8 +897,49 @@ class _HoldingsChangesSectionState extends State<_HoldingsChangesSection> {
     return (int.tryParse(cleaned) ?? 0).abs();
   }
 
+  void _toggleSelection(String uniqueKey) {
+    final currentSelected = ref.read(selectedTransactionsProvider);
+    final newSelected = Set<String>.from(currentSelected);
+    if (newSelected.contains(uniqueKey)) {
+      newSelected.remove(uniqueKey);
+    } else {
+      newSelected.add(uniqueKey);
+    }
+    ref.read(selectedTransactionsProvider.notifier).state = newSelected;
+  }
+
+  void _showCombinedReport(BuildContext context) {
+    final selectedKeys = ref.read(selectedTransactionsProvider).toList();
+    if (selectedKeys.isEmpty) return;
+
+    // Reset the report notifier before showing
+    ref.read(combinedReportNotifierProvider.notifier).reset();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => DraggableScrollableSheet(
+        initialChildSize: 0.9,
+        maxChildSize: 0.95,
+        minChildSize: 0.5,
+        builder: (context, scrollController) => CombinedTransactionReportSheet(
+          investorId: widget.investorId,
+          investorName: widget.investorName,
+          selectedKeys: selectedKeys,  // Pass unique keys instead of just tickers
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Use provider-based localization to ensure proper rebuilding
+    ref.watch(localeProvider);
+    final l10n = AppLocalizations.of(context)!;
+    final isSelectMode = ref.watch(transactionSelectModeProvider);
+    final selectedTickers = ref.watch(selectedTransactionsProvider);
+
     // Split into buys and sells, sorted by absolute share delta (biggest first)
     final buys = widget.stockChanges
         .where((c) => c.changeType == 'NEW' || c.changeType == 'ADDED')
@@ -881,36 +953,96 @@ class _HoldingsChangesSectionState extends State<_HoldingsChangesSection> {
       ..sort((a, b) =>
           _parseAbsShares(b.sharesDelta).compareTo(_parseAbsShares(a.sharesDelta)));
 
-    final topBuys = buys.take(5).toList();
-    final topSells = sells.take(5).toList();
+    // Add rank to each item (1-indexed)
+    final topBuys = buys.take(5).toList().asMap().entries
+        .map((e) => e.value.copyWithRank(e.key + 1))
+        .toList();
+    final topSells = sells.take(5).toList().asMap().entries
+        .map((e) => e.value.copyWithRank(e.key + 1))
+        .toList();
 
     // Remaining items (buys after top 5 + sells after top 5), sorted by abs delta
-    final restBuys = buys.skip(5).toList();
-    final restSells = sells.skip(5).toList();
+    // These items get ranks starting at 6
+    final restBuys = buys.skip(5).toList().asMap().entries
+        .map((e) => e.value.copyWithRank(e.key + 6))
+        .toList();
+    final restSells = sells.skip(5).toList().asMap().entries
+        .map((e) => e.value.copyWithRank(e.key + 6))
+        .toList();
     final rest = [...restBuys, ...restSells]
       ..sort((a, b) =>
           _parseAbsShares(b.sharesDelta).compareTo(_parseAbsShares(a.sharesDelta)));
 
     return _ExpandableSection(
-      title: 'Holdings Changes',
+      title: l10n?.holdingsChanges ?? 'Holdings Changes',
       icon: Icons.swap_vert,
       isExpanded: widget.isExpanded,
       onToggle: widget.onToggle,
-      subtitle: 'Last 30 days',
-      trailing: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(
-          color: AppColors.primary.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(4),
-        ),
-        child: Text(
-          '${widget.stockChanges.length} changes',
-          style: const TextStyle(
-            color: AppColors.primary,
-            fontSize: 11,
-            fontWeight: FontWeight.w500,
+      subtitle: l10n?.last30Days ?? 'Last 30 days',
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Select mode toggle
+          GestureDetector(
+            onTap: () {
+              final newMode = !isSelectMode;
+              ref.read(transactionSelectModeProvider.notifier).state = newMode;
+              if (!newMode) {
+                // Clear selections when exiting select mode
+                ref.read(selectedTransactionsProvider.notifier).state = {};
+              }
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: isSelectMode
+                    ? AppColors.primary.withValues(alpha: 0.2)
+                    : AppColors.backgroundAlt,
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(
+                  color: isSelectMode
+                      ? AppColors.primary.withValues(alpha: 0.5)
+                      : AppColors.border,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    isSelectMode ? Icons.close : Icons.checklist_rounded,
+                    size: 12,
+                    color: isSelectMode ? AppColors.primary : AppColors.textSecondary,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    isSelectMode ? (l10n?.cancel ?? 'Cancel') : (l10n?.selectForReport ?? 'Select for Report'),
+                    style: TextStyle(
+                      color: isSelectMode ? AppColors.primary : AppColors.textSecondary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Text(
+              l10n?.nChanges(widget.stockChanges.length) ?? '${widget.stockChanges.length} changes',
+              style: const TextStyle(
+                color: AppColors.primary,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
       ),
       child: widget.isLoading
           ? const Center(
@@ -920,12 +1052,12 @@ class _HoldingsChangesSectionState extends State<_HoldingsChangesSection> {
               ),
             )
           : widget.stockChanges.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.all(24),
+              ? Padding(
+                  padding: const EdgeInsets.all(24),
                   child: Center(
                     child: Text(
-                      'No changes in the last 30 days',
-                      style: TextStyle(
+                      l10n?.noChangesLast30Days ?? 'No changes in the last 30 days',
+                      style: const TextStyle(
                         color: AppColors.textTertiary,
                         fontSize: 13,
                       ),
@@ -937,20 +1069,23 @@ class _HoldingsChangesSectionState extends State<_HoldingsChangesSection> {
                   children: [
                     // Top Buys
                     if (topBuys.isNotEmpty) ...[
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 8),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
                         child: Text(
-                          'Top Buys',
-                          style: TextStyle(
+                          l10n?.topBuys ?? 'Top Buys',
+                          style: const TextStyle(
                             color: AppColors.success,
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
-                      ...topBuys.map((item) => _StockChangeCard(
+                      ...topBuys.map((item) => _SelectableStockCard(
                             investorId: widget.investorId,
                             item: item,
+                            isSelectMode: isSelectMode,
+                            isSelected: selectedTickers.contains(item.uniqueKey),
+                            onToggleSelection: () => _toggleSelection(item.uniqueKey),
                             isFlipped:
                                 widget.flippedStockCards.contains(item.ticker),
                             onToggleFlip: () =>
@@ -961,20 +1096,23 @@ class _HoldingsChangesSectionState extends State<_HoldingsChangesSection> {
 
                     // Top Sells
                     if (topSells.isNotEmpty) ...[
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 8),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
                         child: Text(
-                          'Top Sells',
-                          style: TextStyle(
+                          l10n?.topSells ?? 'Top Sells',
+                          style: const TextStyle(
                             color: AppColors.error,
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
-                      ...topSells.map((item) => _StockChangeCard(
+                      ...topSells.map((item) => _SelectableStockCard(
                             investorId: widget.investorId,
                             item: item,
+                            isSelectMode: isSelectMode,
+                            isSelected: selectedTickers.contains(item.uniqueKey),
+                            onToggleSelection: () => _toggleSelection(item.uniqueKey),
                             isFlipped:
                                 widget.flippedStockCards.contains(item.ticker),
                             onToggleFlip: () =>
@@ -1004,8 +1142,8 @@ class _HoldingsChangesSectionState extends State<_HoldingsChangesSection> {
                               const SizedBox(width: 4),
                               Text(
                                 _showRest
-                                    ? 'Hide ${rest.length} more changes'
-                                    : 'Show ${rest.length} more changes',
+                                    ? (l10n?.hideMoreChanges(rest.length) ?? 'Hide ${rest.length} more changes')
+                                    : (l10n?.showMoreChanges(rest.length) ?? 'Show ${rest.length} more changes'),
                                 style: const TextStyle(
                                   color: AppColors.textSecondary,
                                   fontSize: 12,
@@ -1017,14 +1155,80 @@ class _HoldingsChangesSectionState extends State<_HoldingsChangesSection> {
                         ),
                       ),
                       if (_showRest)
-                        ...rest.map((item) => _StockChangeCard(
+                        ...rest.map((item) => _SelectableStockCard(
                               investorId: widget.investorId,
                               item: item,
+                              isSelectMode: isSelectMode,
+                              isSelected: selectedTickers.contains(item.uniqueKey),
+                              onToggleSelection: () => _toggleSelection(item.uniqueKey),
                               isFlipped: widget.flippedStockCards
                                   .contains(item.ticker),
                               onToggleFlip: () =>
                                   widget.onToggleStockFlip(item.ticker),
                             )),
+                    ],
+
+                    // Selection action bar
+                    if (isSelectMode && selectedTickers.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AppColors.primary.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Text(
+                                l10n?.nSelected(selectedTickers.length) ?? '${selectedTickers.length} selected',
+                                style: const TextStyle(
+                                  color: AppColors.primary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const Spacer(),
+                            TextButton(
+                              onPressed: () {
+                                ref.read(selectedTransactionsProvider.notifier).state = {};
+                              },
+                              child: Text(
+                                l10n?.clear ?? 'Clear',
+                                style: const TextStyle(
+                                  color: AppColors.textSecondary,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            ElevatedButton.icon(
+                              onPressed: () => _showCombinedReport(context),
+                              icon: const Icon(Icons.assessment_rounded, size: 16),
+                              label: Text(l10n?.generateReport ?? 'Generate Report'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 8),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ],
                 ),
@@ -1033,14 +1237,14 @@ class _HoldingsChangesSectionState extends State<_HoldingsChangesSection> {
 }
 
 // ============================================================================
-// PER-STOCK CARD (with flip between front/back)
+// PER-STOCK CARD - Opens multi-agent reasoning sheet on tap
 // ============================================================================
 
 class _StockChangeCard extends ConsumerWidget {
   final String investorId;
   final StockChangeItem item;
-  final bool isFlipped;
-  final VoidCallback onToggleFlip;
+  final bool isFlipped; // Kept for API compatibility but not used
+  final VoidCallback onToggleFlip; // Kept for API compatibility but not used
 
   const _StockChangeCard({
     required this.investorId,
@@ -1053,42 +1257,275 @@ class _StockChangeCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: AnimatedSize(
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeInOut,
-        alignment: Alignment.topCenter,
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 400),
-          transitionBuilder: (child, animation) {
-            final rotate = Tween(begin: pi / 2, end: 0.0).animate(
-              CurvedAnimation(parent: animation, curve: Curves.easeInOut),
-            );
-            return AnimatedBuilder(
-              animation: rotate,
-              builder: (_, child) {
-                return Transform(
-                  alignment: Alignment.center,
-                  transform: Matrix4.identity()
-                    ..setEntry(3, 2, 0.001)
-                    ..rotateY(rotate.value),
-                  child: child,
-                );
-              },
-              child: child,
-            );
-          },
-          child: isFlipped
-              ? _StockChangeCardBack(
-                  key: ValueKey('${item.ticker}_back'),
-                  investorId: investorId,
-                  item: item,
-                  onFlipBack: onToggleFlip,
-                )
-              : _StockChangeCardFront(
-                  key: ValueKey('${item.ticker}_front'),
-                  item: item,
-                  onToggleFlip: onToggleFlip,
+      child: _StockChangeCardFront(
+        investorId: investorId,
+        item: item,
+      ),
+    );
+  }
+}
+
+/// Stock change card with optional checkbox for multi-select mode.
+class _SelectableStockCard extends ConsumerWidget {
+  final String investorId;
+  final StockChangeItem item;
+  final bool isSelectMode;
+  final bool isSelected;
+  final VoidCallback onToggleSelection;
+  final bool isFlipped;
+  final VoidCallback onToggleFlip;
+
+  const _SelectableStockCard({
+    required this.investorId,
+    required this.item,
+    required this.isSelectMode,
+    required this.isSelected,
+    required this.onToggleSelection,
+    required this.isFlipped,
+    required this.onToggleFlip,
+  });
+
+  void _handleReasoningTap(BuildContext context, WidgetRef ref) {
+    final subscription = ref.read(subscriptionProvider).valueOrNull;
+    final rank = item.rank ?? 999;
+
+    // Check if user can access AI reasoning for this rank
+    if (subscription != null && !subscription.canAccessAiReasoning(rank)) {
+      // Show upgrade prompt
+      UpgradePrompt.show(
+        context,
+        title: 'AI Reasoning Limit',
+        message: 'Free users can access AI reasoning for the Top 5 Buys and Top 5 Sells. '
+            'Upgrade to Pro for unlimited AI analysis on all transactions.',
+        ctaText: 'Upgrade to Pro',
+      );
+      return;
+    }
+
+    // Show reasoning sheet
+    showMultiAgentReasoningSheet(
+      context,
+      investorId: investorId,
+      ticker: item.ticker,
+      companyName: item.name,
+      changeType: item.changeType,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(localeProvider);
+    final l10n = AppLocalizations.of(context)!;
+    final isBuy = item.changeType == 'NEW' || item.changeType == 'ADDED';
+    final trade = item.trades.isNotEmpty ? item.trades.first : null;
+    final subscription = ref.watch(subscriptionProvider).valueOrNull;
+    final rank = item.rank ?? 999;
+    final isLocked = subscription != null && !subscription.canAccessAiReasoning(rank);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: GestureDetector(
+        onTap: () {
+          if (isSelectMode) {
+            onToggleSelection();
+          } else {
+            _handleReasoningTap(context, ref);
+          }
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? AppColors.primary.withValues(alpha: 0.08)
+                : AppColors.surface,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isSelected
+                  ? AppColors.primary.withValues(alpha: 0.5)
+                  : AppColors.border,
+              width: isSelected ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              // Checkbox (shown in select mode)
+              if (isSelectMode) ...[
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? AppColors.primary
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(5),
+                    border: Border.all(
+                      color: isSelected
+                          ? AppColors.primary
+                          : AppColors.textTertiary,
+                      width: 1.5,
+                    ),
+                  ),
+                  child: isSelected
+                      ? const Icon(
+                          Icons.check,
+                          color: Colors.white,
+                          size: 14,
+                        )
+                      : null,
                 ),
+                const SizedBox(width: 10),
+              ],
+              // BUY/SELL icon
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: isBuy
+                      ? AppColors.successBackground
+                      : AppColors.errorBackground,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  isBuy ? Icons.arrow_upward : Icons.arrow_downward,
+                  color: isBuy ? AppColors.success : AppColors.error,
+                  size: 16,
+                ),
+              ),
+              const SizedBox(width: 10),
+              // Ticker, name, change type badge, fund badge
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          item.ticker,
+                          style: const TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        _ChangeTypeBadge(
+                          type: item.changeType,
+                          color: item.changeColor,
+                        ),
+                        if (trade != null) ...[
+                          const SizedBox(width: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 4, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: AppColors.backgroundAlt,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                            child: Text(
+                              trade.fund,
+                              style: const TextStyle(
+                                color: AppColors.textTertiary,
+                                fontSize: 9,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      item.name,
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // Shares delta, est. value, price range, date
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  // Shares change with "shares" label
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        item.sharesDisplay.isNotEmpty ? item.sharesDisplay : item.sharesDelta,
+                        style: TextStyle(
+                          color: item.changeColor,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Text(
+                        l10n?.shares ?? 'shares',
+                        style: const TextStyle(
+                          color: AppColors.textTertiary,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
+                  ),
+                  // Estimated value
+                  if (item.estimatedValue != null && item.estimatedValue!.isNotEmpty)
+                    Text(
+                      '${l10n?.estimated ?? 'Est.'} ${item.estimatedValue}',
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 11,
+                      ),
+                    )
+                  else if (trade != null)
+                    Text(
+                      '${l10n?.estimated ?? 'Est.'} ${trade.value}',
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  // Price range
+                  if (item.priceRange != null && item.priceRange!.isNotEmpty)
+                    Text(
+                      item.priceRange!,
+                      style: const TextStyle(
+                        color: AppColors.textTertiary,
+                        fontSize: 10,
+                      ),
+                    ),
+                  // Date range
+                  Text(
+                    (item.dateRange.isNotEmpty) ? item.dateRange : item.date,
+                    style: const TextStyle(
+                      color: AppColors.textTertiary,
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ),
+              // Trailing indicator (checkbox in select mode, brain/lock icon otherwise)
+              if (!isSelectMode) ...[
+                const SizedBox(width: 8),
+                Icon(
+                  isLocked ? Icons.lock_outline : Icons.psychology_outlined,
+                  color: isLocked
+                      ? AppColors.textTertiary
+                      : AppColors.primary.withValues(alpha: 0.7),
+                  size: 18,
+                ),
+                const SizedBox(width: 4),
+                const Icon(
+                  Icons.chevron_right,
+                  color: AppColors.textTertiary,
+                  size: 16,
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -1096,27 +1533,58 @@ class _StockChangeCard extends ConsumerWidget {
 }
 
 // ============================================================================
-// CARD FRONT: Stock change summary + embedded trade timeline
+// CARD FRONT: Stock change summary - opens multi-agent reasoning on tap
 // ============================================================================
 
 class _StockChangeCardFront extends ConsumerWidget {
+  final String investorId;
   final StockChangeItem item;
-  final VoidCallback onToggleFlip;
 
   const _StockChangeCardFront({
-    super.key,
+    required this.investorId,
     required this.item,
-    required this.onToggleFlip,
   });
+
+  void _handleReasoningTap(BuildContext context, WidgetRef ref) {
+    final subscription = ref.read(subscriptionProvider).valueOrNull;
+    final rank = item.rank ?? 999;
+
+    // Check if user can access AI reasoning for this rank
+    if (subscription != null && !subscription.canAccessAiReasoning(rank)) {
+      // Show upgrade prompt
+      UpgradePrompt.show(
+        context,
+        title: 'AI Reasoning Limit',
+        message: 'Free users can access AI reasoning for the Top 5 Buys and Top 5 Sells. '
+            'Upgrade to Pro for unlimited AI analysis on all transactions.',
+        ctaText: 'Upgrade to Pro',
+      );
+      return;
+    }
+
+    // Show reasoning sheet
+    showMultiAgentReasoningSheet(
+      context,
+      investorId: investorId,
+      ticker: item.ticker,
+      companyName: item.name,
+      changeType: item.changeType,
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(localeProvider);
+    final l10n = AppLocalizations.of(context)!;
     final isBuy = item.changeType == 'NEW' || item.changeType == 'ADDED';
     // Use first trade for estimated value and fund info
     final trade = item.trades.isNotEmpty ? item.trades.first : null;
+    final subscription = ref.watch(subscriptionProvider).valueOrNull;
+    final rank = item.rank ?? 999;
+    final isLocked = subscription != null && !subscription.canAccessAiReasoning(rank);
 
     return GestureDetector(
-      onTap: onToggleFlip,
+      onTap: () => _handleReasoningTap(context, ref),
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
@@ -1194,28 +1662,61 @@ class _StockChangeCardFront extends ConsumerWidget {
                 ],
               ),
             ),
-            // Shares delta, est. value, date
+            // Shares delta, est. value, price range, date
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(
-                  item.sharesDelta,
-                  style: TextStyle(
-                    color: item.changeColor,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
+                // Shares change with "shares" label
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      item.sharesDisplay.isNotEmpty ? item.sharesDisplay : item.sharesDelta,
+                      style: TextStyle(
+                        color: item.changeColor,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Text(
+                      l10n?.shares ?? 'shares',
+                      style: const TextStyle(
+                        color: AppColors.textTertiary,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
                 ),
-                if (trade != null)
+                // Estimated value
+                if (item.estimatedValue != null && item.estimatedValue!.isNotEmpty)
                   Text(
-                    'Est. ${trade.value}',
+                    '${l10n?.estimated ?? 'Est.'} ${item.estimatedValue}',
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 11,
+                    ),
+                  )
+                else if (trade != null)
+                  Text(
+                    '${l10n?.estimated ?? 'Est.'} ${trade.value}',
                     style: const TextStyle(
                       color: AppColors.textSecondary,
                       fontSize: 11,
                     ),
                   ),
+                // Price range
+                if (item.priceRange != null && item.priceRange!.isNotEmpty)
+                  Text(
+                    item.priceRange!,
+                    style: const TextStyle(
+                      color: AppColors.textTertiary,
+                      fontSize: 10,
+                    ),
+                  ),
+                // Date range
                 Text(
-                  trade?.date ?? item.date,
+                  (item.dateRange.isNotEmpty) ? item.dateRange : item.date,
                   style: const TextStyle(
                     color: AppColors.textTertiary,
                     fontSize: 10,
@@ -1223,7 +1724,16 @@ class _StockChangeCardFront extends ConsumerWidget {
                 ),
               ],
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 8),
+            // Brain/lock icon indicates AI analysis available/locked
+            Icon(
+              isLocked ? Icons.lock_outline : Icons.psychology_outlined,
+              color: isLocked
+                  ? AppColors.textTertiary
+                  : AppColors.primary.withValues(alpha: 0.7),
+              size: 18,
+            ),
+            const SizedBox(width: 4),
             const Icon(
               Icons.chevron_right,
               color: AppColors.textTertiary,
@@ -1622,6 +2132,7 @@ class _ChangeTypeBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Display localized labels for change types
     final label = type == 'SOLD_OUT' ? 'SOLD' : type;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -1727,118 +2238,6 @@ class _HoldingRow extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-// ============================================================================
-// SECTION 4: REPORT
-// ============================================================================
-
-class _ReportSection extends StatelessWidget {
-  final String investorId;
-  final Map<String, dynamic> investor;
-  final bool isExpanded;
-  final VoidCallback onToggle;
-
-  const _ReportSection({
-    required this.investorId,
-    required this.investor,
-    required this.isExpanded,
-    required this.onToggle,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return _ExpandableSection(
-      title: 'Report',
-      icon: Icons.description_outlined,
-      isExpanded: isExpanded,
-      onToggle: onToggle,
-      subtitle: 'Generate portfolio report',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Report preview card
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.backgroundAlt,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.article_outlined,
-                        color: AppColors.primary, size: 20),
-                    const SizedBox(width: 8),
-                    Text(
-                      investor['name'],
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Portfolio Analysis Report',
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 12,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Includes: Holdings overview, recent changes, sector breakdown, AI observations',
-                  style: TextStyle(
-                    color: AppColors.textTertiary,
-                    fontSize: 11,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Export buttons
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () {},
-                  icon: const Icon(Icons.picture_as_pdf, size: 16),
-                  label: const Text('PDF'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () {},
-                  icon: const Icon(Icons.print, size: 16),
-                  label: const Text('Print'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-
-          // Disclaimer
-          const Text(
-            'Reports include disclaimers. AI analysis is hypothetical and not investment advice.',
-            style: TextStyle(
-              color: AppColors.textTertiary,
-              fontSize: 10,
-              fontStyle: FontStyle.italic,
-            ),
-          ),
-        ],
       ),
     );
   }

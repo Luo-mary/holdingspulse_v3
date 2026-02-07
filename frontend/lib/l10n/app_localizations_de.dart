@@ -9,7 +9,7 @@ class AppLocalizationsDe extends AppLocalizations {
   AppLocalizationsDe([String locale = 'de']) : super(locale);
 
   @override
-  String get appName => 'HoldingsPulse';
+  String get appName => 'WhyTheyBuy';
 
   @override
   String get home => 'Startseite';
@@ -282,4 +282,264 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get signIn => 'Anmelden';
+
+  @override
+  String get portfolioOverview => 'Portfolio Overview';
+
+  @override
+  String get sectorBreakdownActivity => 'Sector breakdown & recent activity';
+
+  @override
+  String get totalHoldings => 'Total Holdings';
+
+  @override
+  String get changes30d => 'Changes (30d)';
+
+  @override
+  String get lastUpdate => 'Last Update';
+
+  @override
+  String get latestSnapshot => 'Latest snapshot';
+
+  @override
+  String get positions => 'positions';
+
+  @override
+  String get sectorAllocation => 'Sector Allocation';
+
+  @override
+  String get recentActivity => 'Recent Activity';
+
+  @override
+  String get noHoldingsDataYet =>
+      'No holdings data available yet. Data will appear after the next ingestion cycle.';
+
+  @override
+  String moreSectors(int count) {
+    return '+$count more sectors';
+  }
+
+  @override
+  String get holdingsSnapshot => 'Holdings Snapshot';
+
+  @override
+  String get noHoldingsData => 'No holdings data available';
+
+  @override
+  String get ticker => 'Ticker';
+
+  @override
+  String get weight => 'Weight';
+
+  @override
+  String get value => 'Value';
+
+  @override
+  String get showTop10 => 'Show top 10';
+
+  @override
+  String viewAllHoldings(int count) {
+    return 'View all $count holdings';
+  }
+
+  @override
+  String get basedOnPublicDisclosures =>
+      'Based on publicly disclosed holdings. This is not investment advice.';
+
+  @override
+  String get portfolioOverviewUnavailable =>
+      'Portfolio overview unavailable. Connect to backend to see sector breakdown and recent activity.';
+
+  @override
+  String get holdingsChanges => 'Holdings Changes';
+
+  @override
+  String get last30Days => 'Last 30 days';
+
+  @override
+  String get cancel => 'Cancel';
+
+  @override
+  String get selectForReport => 'Select for Report';
+
+  @override
+  String nChanges(int count) {
+    return '$count changes';
+  }
+
+  @override
+  String get noChangesLast30Days => 'No changes in the last 30 days';
+
+  @override
+  String get topBuys => 'Top Buys';
+
+  @override
+  String get topSells => 'Top Sells';
+
+  @override
+  String hideMoreChanges(int count) {
+    return 'Hide $count more changes';
+  }
+
+  @override
+  String showMoreChanges(int count) {
+    return 'Show $count more changes';
+  }
+
+  @override
+  String nSelected(int count) {
+    return '$count selected';
+  }
+
+  @override
+  String get clear => 'Clear';
+
+  @override
+  String get generateReport => 'Generate Report';
+
+  @override
+  String get shares => 'shares';
+
+  @override
+  String get estimated => 'Est.';
+
+  @override
+  String get aiReasoningLimit => 'AI Reasoning Limit';
+
+  @override
+  String get freeUserReasoningLimit =>
+      'Free users can access AI reasoning for the Top 5 Buys and Top 5 Sells. Upgrade to Pro for unlimited AI analysis on all transactions.';
+
+  @override
+  String get evidence => 'Evidence';
+
+  @override
+  String get possibleRationales => 'Possible Rationales';
+
+  @override
+  String get hypothesis => 'Hypothesis';
+
+  @override
+  String get aiReasoningUnavailable => 'AI reasoning unavailable';
+
+  @override
+  String get connectBackendForAi =>
+      'Connect to backend with AI keys configured to see LLM-generated evidence and hypotheses for this stock.';
+
+  @override
+  String get failedToLoadInvestor => 'Failed to load investor';
+
+  @override
+  String get generatingAnalysis => 'Generating Sequential Analysis';
+
+  @override
+  String get fundamental => 'Fundamental';
+
+  @override
+  String get news => 'News';
+
+  @override
+  String get market => 'Market';
+
+  @override
+  String get technical => 'Technical';
+
+  @override
+  String get debate => 'Debate';
+
+  @override
+  String get risk => 'Risk';
+
+  @override
+  String get analysisUnavailable => 'Analysis Unavailable';
+
+  @override
+  String get retry => 'Retry';
+
+  @override
+  String get disclaimersLimitations => 'Disclaimers & Limitations';
+
+  @override
+  String get whatWeDontKnow => 'What We Don\'t Know';
+
+  @override
+  String get myInvestors => 'My Investors';
+
+  @override
+  String nTracked(int count) {
+    return '$count tracked';
+  }
+
+  @override
+  String get defaultLabel => 'DEFAULT';
+
+  @override
+  String get noInvestorsTrackedYet => 'No investors tracked yet';
+
+  @override
+  String get addInvestorsToTrack =>
+      'Add investors to track their holdings and get AI-powered insights.';
+
+  @override
+  String get addYourFirstInvestor => 'Add Your First Investor';
+
+  @override
+  String get addToWatchlist => 'Add to Watchlist';
+
+  @override
+  String get addToWatchlistQuestion => 'Add to Watchlist?';
+
+  @override
+  String addToWatchlistDescription(String name) {
+    return 'Add \"$name\" to your watchlist to view their transactions and AI reasoning.';
+  }
+
+  @override
+  String get onlyWatchlistedInvestors =>
+      'Only watchlisted investors show transactions & AI insights.';
+
+  @override
+  String addedToWatchlist(String name) {
+    return '$name added to your watchlist';
+  }
+
+  @override
+  String get failedToAddInvestor => 'Failed to add investor';
+
+  @override
+  String get investorLimitReached => 'Investor Limit Reached';
+
+  @override
+  String freeUserLimit(int count) {
+    return 'Free users can track up to $count investors. Upgrade to Pro to track up to 10 investors.';
+  }
+
+  @override
+  String proUserLimit(int count) {
+    return 'Pro users can track up to $count investors. Upgrade to Pro+ for unlimited tracking.';
+  }
+
+  @override
+  String trackingLimitMessage(int count) {
+    return 'You\'ve reached your tracking limit of $count investors.';
+  }
+
+  @override
+  String get viewPlans => 'View Plans';
+
+  @override
+  String get forEducationalPurposes =>
+      'For educational purposes only. Not investment advice.';
+
+  @override
+  String get changeTypeNew => 'NEW';
+
+  @override
+  String get changeTypeAdded => 'ADDED';
+
+  @override
+  String get changeTypeReduced => 'REDUCED';
+
+  @override
+  String get changeTypeSold => 'SOLD';
 }

@@ -2,6 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../l10n/app_localizations.dart';
+import '../../l10n/app_localizations_ar.dart';
+import '../../l10n/app_localizations_de.dart';
+import '../../l10n/app_localizations_en.dart';
+import '../../l10n/app_localizations_es.dart';
+import '../../l10n/app_localizations_fr.dart';
+import '../../l10n/app_localizations_ja.dart';
+import '../../l10n/app_localizations_ko.dart';
+import '../../l10n/app_localizations_zh.dart';
+
 /// Key for storing the locale in shared preferences
 const _localeKey = 'app_locale';
 
@@ -86,3 +96,31 @@ String getLanguageFlag(String code) {
   };
   return flags[code] ?? '🌐';
 }
+
+/// Provider for AppLocalizations that returns the correct localization
+/// based on the current locale. Use this instead of AppLocalizations.of(context)
+/// in ConsumerWidgets to ensure proper rebuilding when locale changes.
+final appLocalizationsProvider = Provider<AppLocalizations>((ref) {
+  final locale = ref.watch(localeProvider);
+  final languageCode = locale?.languageCode ?? 'en';
+
+  switch (languageCode) {
+    case 'ar':
+      return AppLocalizationsAr();
+    case 'de':
+      return AppLocalizationsDe();
+    case 'es':
+      return AppLocalizationsEs();
+    case 'fr':
+      return AppLocalizationsFr();
+    case 'ja':
+      return AppLocalizationsJa();
+    case 'ko':
+      return AppLocalizationsKo();
+    case 'zh':
+      return AppLocalizationsZh();
+    case 'en':
+    default:
+      return AppLocalizationsEn();
+  }
+});

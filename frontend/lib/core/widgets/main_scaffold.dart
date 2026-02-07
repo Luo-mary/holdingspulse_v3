@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../providers/locale_provider.dart';
 import '../theme/app_colors.dart';
 
 /// Premium Editorial Finance Navigation Scaffold
@@ -15,6 +16,9 @@ class MainScaffold extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Watch locale to rebuild when language changes
+    ref.watch(localeProvider);
+
     final isWide = MediaQuery.of(context).size.width >= 800;
     final path = GoRouterState.of(context).matchedLocation;
 
@@ -82,7 +86,7 @@ class _SideNav extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Text(
-                  'HoldingsPulse',
+                  'WhyTheyBuy',
                   style: GoogleFonts.dmSans(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
@@ -170,7 +174,7 @@ class _SideNav extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Unlock AI insights',
+                    AppLocalizations.of(context)?.unlockAiInsights ?? 'Unlock AI insights',
                     style: GoogleFonts.dmSans(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -179,7 +183,7 @@ class _SideNav extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Get AI-powered analysis and alerts',
+                    AppLocalizations.of(context)?.getAiPoweredAnalysis ?? 'Get AI-powered analysis and alerts',
                     style: GoogleFonts.dmSans(
                       fontSize: 12,
                       color: AppColors.textSecondary,
@@ -200,7 +204,7 @@ class _SideNav extends StatelessWidget {
                         elevation: 0,
                       ),
                       child: Text(
-                        'Upgrade',
+                        AppLocalizations.of(context)?.upgrade ?? 'Upgrade',
                         style: GoogleFonts.dmSans(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,

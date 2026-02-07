@@ -304,6 +304,20 @@ class ApiClient {
     });
   }
 
+  /// Generate multi-agent reasoning analysis (6 perspectives)
+  /// changeType is optional - if provided, fetches reasoning for specific transaction (NEW, ADDED, REDUCED, SOLD_OUT)
+  Future<Response> generateMultiAgentReasoning(
+    String investorId,
+    String ticker, {
+    String? changeType,
+  }) async {
+    return _dio.post('/api/ai/multi-agent-reasoning', data: {
+      'investor_id': investorId,
+      'ticker': ticker,
+      if (changeType != null) 'change_type': changeType,
+    });
+  }
+
   /// Generate a full investor report in the specified language
   Future<Response> generateInvestorReport(
     String investorId, {
@@ -313,6 +327,23 @@ class ApiClient {
     return _dio.post('/api/ai/investor-report/$investorId', data: {
       'language': language ?? languageCode,
       'format': format,
+    });
+  }
+
+  /// Send combined transaction report to email
+  Future<Response> sendCombinedTransactionReport(
+    String investorId,
+    String investorName,
+    List<String> tickers,
+    List<Map<String, dynamic>> transactions, {
+    String? language,
+  }) async {
+    return _dio.post('/api/reports/combined-transaction-report', data: {
+      'investor_id': investorId,
+      'investor_name': investorName,
+      'tickers': tickers,
+      'transactions': transactions,
+      'language': language ?? languageCode,
     });
   }
 

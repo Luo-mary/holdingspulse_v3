@@ -9,7 +9,7 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
-  String get appName => 'HoldingsPulse';
+  String get appName => 'WhyTheyBuy';
 
   @override
   String get home => '首页';
@@ -274,4 +274,257 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get signIn => '登录';
+
+  @override
+  String get portfolioOverview => '投资组合概览';
+
+  @override
+  String get sectorBreakdownActivity => '行业分布与近期活动';
+
+  @override
+  String get totalHoldings => '总持仓';
+
+  @override
+  String get changes30d => '近30天变化';
+
+  @override
+  String get lastUpdate => '最后更新';
+
+  @override
+  String get latestSnapshot => '最新快照';
+
+  @override
+  String get positions => '个持仓';
+
+  @override
+  String get sectorAllocation => '行业配置';
+
+  @override
+  String get recentActivity => '近期活动';
+
+  @override
+  String get noHoldingsDataYet => '暂无持仓数据。数据将在下次数据更新后显示。';
+
+  @override
+  String moreSectors(int count) {
+    return '还有$count个行业';
+  }
+
+  @override
+  String get holdingsSnapshot => '持仓快照';
+
+  @override
+  String get noHoldingsData => '暂无持仓数据';
+
+  @override
+  String get ticker => '代码';
+
+  @override
+  String get weight => '权重';
+
+  @override
+  String get value => '市值';
+
+  @override
+  String get showTop10 => '显示前10';
+
+  @override
+  String viewAllHoldings(int count) {
+    return '查看全部$count个持仓';
+  }
+
+  @override
+  String get basedOnPublicDisclosures => '基于公开披露的持仓数据。此内容不构成投资建议。';
+
+  @override
+  String get portfolioOverviewUnavailable => '投资组合概览不可用。请连接后端以查看行业分布和近期活动。';
+
+  @override
+  String get holdingsChanges => '持仓变动';
+
+  @override
+  String get last30Days => '近30天';
+
+  @override
+  String get cancel => '取消';
+
+  @override
+  String get selectForReport => '选择生成报告';
+
+  @override
+  String nChanges(int count) {
+    return '$count项变动';
+  }
+
+  @override
+  String get noChangesLast30Days => '近30天无持仓变动';
+
+  @override
+  String get topBuys => '主要买入';
+
+  @override
+  String get topSells => '主要卖出';
+
+  @override
+  String hideMoreChanges(int count) {
+    return '收起$count项变动';
+  }
+
+  @override
+  String showMoreChanges(int count) {
+    return '展开$count项变动';
+  }
+
+  @override
+  String nSelected(int count) {
+    return '已选$count项';
+  }
+
+  @override
+  String get clear => '清除';
+
+  @override
+  String get generateReport => '生成报告';
+
+  @override
+  String get shares => '股';
+
+  @override
+  String get estimated => '估值';
+
+  @override
+  String get aiReasoningLimit => 'AI分析限制';
+
+  @override
+  String get freeUserReasoningLimit =>
+      '免费用户可查看前5笔买入和前5笔卖出的AI分析。升级至专业版可解锁所有交易的AI分析。';
+
+  @override
+  String get evidence => '证据';
+
+  @override
+  String get possibleRationales => '可能的投资逻辑';
+
+  @override
+  String get hypothesis => '假设';
+
+  @override
+  String get aiReasoningUnavailable => 'AI分析不可用';
+
+  @override
+  String get connectBackendForAi => '请连接配置了AI密钥的后端服务，以查看由AI生成的证据和投资假设。';
+
+  @override
+  String get failedToLoadInvestor => '加载投资者信息失败';
+
+  @override
+  String get generatingAnalysis => '正在生成多维分析';
+
+  @override
+  String get fundamental => '基本面';
+
+  @override
+  String get news => '资讯';
+
+  @override
+  String get market => '市场';
+
+  @override
+  String get technical => '技术面';
+
+  @override
+  String get debate => '观点碰撞';
+
+  @override
+  String get risk => '风险';
+
+  @override
+  String get analysisUnavailable => '分析不可用';
+
+  @override
+  String get retry => '重试';
+
+  @override
+  String get disclaimersLimitations => '免责声明与局限性';
+
+  @override
+  String get whatWeDontKnow => '未知因素';
+
+  @override
+  String get myInvestors => '我的投资者';
+
+  @override
+  String nTracked(int count) {
+    return '已跟踪$count位';
+  }
+
+  @override
+  String get defaultLabel => '默认';
+
+  @override
+  String get noInvestorsTrackedYet => '暂无跟踪的投资者';
+
+  @override
+  String get addInvestorsToTrack => '添加投资者以跟踪其持仓并获取AI洞察。';
+
+  @override
+  String get addYourFirstInvestor => '添加您的第一位投资者';
+
+  @override
+  String get addToWatchlist => '添加到关注列表';
+
+  @override
+  String get addToWatchlistQuestion => '添加到关注列表？';
+
+  @override
+  String addToWatchlistDescription(String name) {
+    return '将\"$name\"添加到您的关注列表，以查看其交易记录和AI分析。';
+  }
+
+  @override
+  String get onlyWatchlistedInvestors => '只有关注列表中的投资者才能查看交易和AI洞察。';
+
+  @override
+  String addedToWatchlist(String name) {
+    return '$name已添加到您的关注列表';
+  }
+
+  @override
+  String get failedToAddInvestor => '添加投资者失败';
+
+  @override
+  String get investorLimitReached => '已达投资者上限';
+
+  @override
+  String freeUserLimit(int count) {
+    return '免费用户最多可跟踪$count位投资者。升级至专业版可跟踪最多10位投资者。';
+  }
+
+  @override
+  String proUserLimit(int count) {
+    return '专业版用户最多可跟踪$count位投资者。升级至Pro+可无限跟踪。';
+  }
+
+  @override
+  String trackingLimitMessage(int count) {
+    return '您已达到$count位投资者的跟踪上限。';
+  }
+
+  @override
+  String get viewPlans => '查看套餐';
+
+  @override
+  String get forEducationalPurposes => '仅供教育目的。不构成投资建议。';
+
+  @override
+  String get changeTypeNew => '新建仓';
+
+  @override
+  String get changeTypeAdded => '加仓';
+
+  @override
+  String get changeTypeReduced => '减仓';
+
+  @override
+  String get changeTypeSold => '清仓';
 }

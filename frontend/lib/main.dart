@@ -20,13 +20,13 @@ void main() async {
         // Override the SharedPreferences provider with the actual instance
         sharedPreferencesProvider.overrideWithValue(prefs),
       ],
-      child: const HoldingsPulseApp(),
+      child: const WhyTheyBuyApp(),
     ),
   );
 }
 
-class HoldingsPulseApp extends ConsumerWidget {
-  const HoldingsPulseApp({super.key});
+class WhyTheyBuyApp extends ConsumerWidget {
+  const WhyTheyBuyApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -34,7 +34,7 @@ class HoldingsPulseApp extends ConsumerWidget {
     final locale = ref.watch(localeProvider);
 
     return MaterialApp.router(
-      title: 'HoldingsPulse',
+      title: 'WhyTheyBuy',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,
       darkTheme: AppTheme.darkTheme,

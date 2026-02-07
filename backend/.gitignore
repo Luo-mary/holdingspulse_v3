@@ -2,6 +2,7 @@
 .env
 .env.local
 .env.production
+.env.gcp
 
 # Python
 __pycache__/
@@ -26,6 +27,17 @@ htmlcov/
 
 # Logs
 *.log
+
+# Celery
+celerybeat-schedule
+celerybeat-schedule.db
+celerybeat.pid
+
+# GCP
+cloud-sql-proxy
+*.pem
+*.key
+service-account.json
 
 # OS
 .DS_Store

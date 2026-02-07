@@ -57,6 +57,14 @@ class NotificationFrequency(str, enum.Enum):
 
 
 # =============================================================================
+# DEFAULT INVESTOR CONFIGURATION
+# =============================================================================
+
+# Default investor slug - always free for all users (Berkshire Hathaway)
+DEFAULT_FREE_INVESTOR_SLUG = "berkshire-hathaway"
+
+
+# =============================================================================
 # TIER ENTITLEMENTS CONFIGURATION
 # =============================================================================
 
@@ -71,31 +79,32 @@ class TierEntitlements:
     ENTITLEMENTS = {
         SubscriptionTier.FREE: {
             # Monitoring limits
-            "max_monitored_investors": 1,
+            "max_monitored_investors": 2,  # Berkshire (default) + 1 user-selected
             "max_email_recipients": 1,
-            
+
             # Notification options
             "allowed_notifications": [NotificationFrequency.WEEKLY_DIGEST],
             "can_instant_alerts": False,
             "can_daily_digest": False,
-            
+
             # Transparency features (UNDERSTANDING, not performance)
             "transparency_label_only": True,  # Only High/Medium/Low
             "transparency_score_visible": False,  # No numeric score
             "transparency_explanation_visible": False,
             "transparency_dimensions_visible": False,
-            
+
             # AI features
             "ai_summary_enabled": True,
             "ai_summary_hypotheses_count": 1,  # Single high-level summary
             "ai_evidence_panel_enabled": False,  # No evidence panel
             "ai_company_rationale_enabled": False,
             "ai_cross_investor_insights": False,
-            
+            "ai_reasoning_top_n_limit": 5,  # Top 5 buys + Top 5 sells only
+
             # History & Export
             "history_days": 7,  # Last 7 days only
             "export_enabled": False,
-            
+
             # UI features
             "evidence_panel_visible": False,
             "evidence_panel_auto_expand": False,
@@ -127,7 +136,8 @@ class TierEntitlements:
             "ai_evidence_panel_enabled": True,  # Evidence panel visible
             "ai_company_rationale_enabled": True,  # Company-level AI
             "ai_cross_investor_insights": False,
-            
+            "ai_reasoning_top_n_limit": -1,  # Unlimited AI reasoning
+
             # History & Export
             "history_days": 90,  # Last 90 days
             "export_enabled": False,
@@ -139,7 +149,7 @@ class TierEntitlements:
         
         SubscriptionTier.PRO_PLUS: {
             # Monitoring limits
-            "max_monitored_investors": 50,  # 20+ as stated
+            "max_monitored_investors": -1,  # Unlimited
             "max_email_recipients": 10,
             
             # Notification options
@@ -164,7 +174,8 @@ class TierEntitlements:
             "ai_evidence_panel_enabled": True,
             "ai_company_rationale_enabled": True,
             "ai_cross_investor_insights": True,  # Cross-investor analysis
-            
+            "ai_reasoning_top_n_limit": -1,  # Unlimited AI reasoning
+
             # History & Export (FULL ACCESS)
             "history_days": -1,  # Unlimited
             "export_enabled": True,
@@ -312,6 +323,8 @@ class Subscription(Base):
     @property
     def can_add_investor(self) -> bool:
         """Check if user can add another investor to watchlist."""
+        if self.max_monitored_investors == -1:
+            return True  # Unlimited
         return self.monitored_investors_count < self.max_monitored_investors
     
     @property
@@ -348,7 +361,19 @@ class Subscription(Base):
     def export_enabled(self) -> bool:
         """Check if export is enabled."""
         return TierEntitlements.check_entitlement(self.tier, "export_enabled")
-    
+
+    @property
+    def ai_reasoning_limit(self) -> int:
+        """AI reasoning limit (-1 for unlimited)."""
+        return TierEntitlements.check_entitlement(self.tier, "ai_reasoning_top_n_limit")
+
+    def can_access_ai_reasoning(self, rank: int) -> bool:
+        """Check if user can access AI reasoning for a transaction at given rank."""
+        limit = self.ai_reasoning_limit
+        if limit == -1:
+            return True
+        return rank <= limit
+
     def get_entitlement(self, key: str):
         """Get a specific entitlement value."""
         return TierEntitlements.check_entitlement(self.tier, key)

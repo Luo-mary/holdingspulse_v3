@@ -33,7 +33,7 @@ class _DisclaimerBlockState extends State<DisclaimerBlock>
     DisclaimerItem(
       title: 'Not Investment Advice',
       description:
-          'HoldingsPulse provides financial information and analytical tools only. '
+          'WhyTheyBuy provides financial information and analytical tools only. '
           'Nothing in this app constitutes investment advice, recommendation, or solicitation '
           'to buy or sell any securities.',
       icon: Icons.gavel_outlined,

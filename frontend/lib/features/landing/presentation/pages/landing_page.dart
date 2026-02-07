@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../../core/providers/locale_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../../auth/providers/auth_provider.dart';
 
 /// Premium Editorial Finance Landing Page
-class LandingPage extends StatelessWidget {
+class LandingPage extends ConsumerWidget {
   const LandingPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Watch locale to rebuild when language changes
+    ref.watch(localeProvider);
+
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 1024;
     final isTablet = screenWidth >= 768;
@@ -141,23 +147,12 @@ class LandingPage extends StatelessWidget {
 
                           const SizedBox(height: 40),
 
-                          // CTA buttons
-                          Wrap(
-                            spacing: 16,
-                            runSpacing: 12,
-                            children: [
-                              _PrimaryButton(
-                                label: AppLocalizations.of(context)
-                                        ?.startFreeTrial ??
-                                    'Start Free Trial',
-                                onTap: () => context.go('/register'),
-                              ),
-                              _SecondaryButton(
-                                label: AppLocalizations.of(context)?.viewDemo ??
-                                    'View Demo',
-                                onTap: () => context.go('/login'),
-                              ),
-                            ],
+                          // CTA button
+                          _PrimaryButton(
+                            label: AppLocalizations.of(context)
+                                    ?.startFreeTrial ??
+                                'Start Free Trial',
+                            onTap: () => context.go('/register'),
                           ),
 
                           const SizedBox(height: 64),
@@ -258,12 +253,15 @@ class LandingPage extends StatelessWidget {
   }
 }
 
-class _Header extends StatelessWidget {
+class _Header extends ConsumerWidget {
   final bool isDesktop;
   const _Header({required this.isDesktop});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final authState = ref.watch(authStateProvider);
+    final isAuthenticated = authState.isAuthenticated;
+
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: isDesktop ? 80 : 24,
@@ -294,7 +292,7 @@ class _Header extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               Text(
-                'HoldingsPulse',
+                'WhyTheyBuy',
                 style: GoogleFonts.dmSans(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
@@ -307,20 +305,42 @@ class _Header extends StatelessWidget {
 
           const Spacer(),
 
-          // Sign in link
-          TextButton(
-            onPressed: () => context.go('/login'),
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.textSecondary,
-            ),
-            child: Text(
-              AppLocalizations.of(context)?.signIn ?? 'Sign In',
-              style: GoogleFonts.dmSans(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
+          // Show different button based on auth state
+          if (isAuthenticated)
+            TextButton(
+              onPressed: () => context.go('/home'),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.primary,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Dashboard',
+                    style: GoogleFonts.dmSans(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.arrow_forward, size: 16),
+                ],
+              ),
+            )
+          else
+            TextButton(
+              onPressed: () => context.go('/login'),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.textSecondary,
+              ),
+              child: Text(
+                AppLocalizations.of(context)?.signIn ?? 'Sign In',
+                style: GoogleFonts.dmSans(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -369,41 +389,6 @@ class _PrimaryButtonState extends State<_PrimaryButton> {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _SecondaryButton extends StatelessWidget {
-  final String label;
-  final VoidCallback onTap;
-  const _SecondaryButton({required this.label, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return TextButton(
-      onPressed: onTap,
-      style: TextButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
-        foregroundColor: AppColors.textPrimary,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: const BorderSide(color: AppColors.border, width: 1.5),
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            style: GoogleFonts.dmSans(
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(width: 8),
-          const Icon(Icons.arrow_forward_rounded, size: 18),
-        ],
       ),
     );
   }

@@ -10,10 +10,11 @@ IMPORTANT PRINCIPLES:
 """
 from datetime import datetime
 from fastapi import APIRouter, HTTPException, status, Request, Header
-from sqlalchemy import select
+from sqlalchemy import select, func
 import stripe
 
 from app.api.deps import DB, CurrentUser, UserSubscription
+from app.models.watchlist import Watchlist, WatchlistItem
 from app.config import settings
 from app.models.user import User
 from app.models.subscription import (
@@ -23,6 +24,7 @@ from app.models.subscription import (
     BillingCycle,
     TierPricing,
     TierEntitlements,
+    DEFAULT_FREE_INVESTOR_SLUG,
 )
 from app.schemas.subscription import (
     SubscriptionResponse,
@@ -49,9 +51,31 @@ if settings.stripe_secret_key:
 # =============================================================================
 
 @router.get("/subscription", response_model=SubscriptionDetailResponse)
-async def get_subscription(subscription: UserSubscription):
+async def get_subscription(subscription: UserSubscription, user: CurrentUser, db: DB):
     """Get current user's subscription with full entitlements."""
     entitlements = TierEntitlements.get_entitlements(subscription.tier)
+
+    # Calculate actual monitored investors count from watchlist
+    watchlist_result = await db.execute(
+        select(Watchlist).where(
+            Watchlist.user_id == user.id,
+            Watchlist.is_default == True
+        )
+    )
+    watchlist = watchlist_result.scalar_one_or_none()
+
+    monitored_count = 0
+    if watchlist:
+        count_result = await db.scalar(
+            select(func.count())
+            .select_from(WatchlistItem)
+            .where(WatchlistItem.watchlist_id == watchlist.id)
+        )
+        monitored_count = count_result or 0
+
+    # Determine if user can add more investors
+    max_allowed = subscription.max_monitored_investors
+    can_add = max_allowed == -1 or monitored_count < max_allowed
     
     return SubscriptionDetailResponse(
         id=subscription.id,
@@ -66,14 +90,16 @@ async def get_subscription(subscription: UserSubscription):
         is_pro_plus=subscription.is_pro_plus,
         # Key entitlements summary
         max_monitored_investors=subscription.max_monitored_investors,
-        monitored_investors_count=subscription.monitored_investors_count,
-        can_add_investor=subscription.can_add_investor,
+        monitored_investors_count=monitored_count,
+        can_add_investor=can_add,
         can_instant_alerts=subscription.can_instant_alerts,
         can_daily_digest=subscription.can_daily_digest,
         evidence_panel_enabled=subscription.evidence_panel_enabled,
         transparency_score_visible=subscription.transparency_score_visible,
         history_days=subscription.history_days,
         export_enabled=subscription.export_enabled,
+        ai_reasoning_limit=subscription.ai_reasoning_limit,
+        default_investor_slug=DEFAULT_FREE_INVESTOR_SLUG,
         # Billing info
         current_period_start=subscription.current_period_start,
         current_period_end=subscription.current_period_end,
@@ -96,6 +122,7 @@ async def get_subscription(subscription: UserSubscription):
             ai_evidence_panel_enabled=entitlements["ai_evidence_panel_enabled"],
             ai_company_rationale_enabled=entitlements["ai_company_rationale_enabled"],
             ai_cross_investor_insights=entitlements["ai_cross_investor_insights"],
+            ai_reasoning_top_n_limit=entitlements["ai_reasoning_top_n_limit"],
             history_days=entitlements["history_days"],
             export_enabled=entitlements["export_enabled"],
             evidence_panel_visible=entitlements["evidence_panel_visible"],
@@ -124,6 +151,7 @@ async def get_entitlements(subscription: UserSubscription):
         ai_evidence_panel_enabled=entitlements["ai_evidence_panel_enabled"],
         ai_company_rationale_enabled=entitlements["ai_company_rationale_enabled"],
         ai_cross_investor_insights=entitlements["ai_cross_investor_insights"],
+        ai_reasoning_top_n_limit=entitlements["ai_reasoning_top_n_limit"],
         history_days=entitlements["history_days"],
         export_enabled=entitlements["export_enabled"],
         evidence_panel_visible=entitlements["evidence_panel_visible"],

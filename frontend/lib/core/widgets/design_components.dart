@@ -4,7 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 
-/// HoldingsPulse Premium Design Components
+/// WhyTheyBuy Premium Design Components
 /// Editorial Finance aesthetic - sophisticated, data-focused
 
 // ═══════════════════════════════════════════════════════════════════════════

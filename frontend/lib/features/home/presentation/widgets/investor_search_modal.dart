@@ -4,18 +4,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/providers/locale_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/transparency_badge.dart';
 import '../../../../core/widgets/upgrade_prompt.dart';
+import '../../../subscription/providers/subscription_provider.dart';
 import '../../models/investor_card_model.dart';
 import '../../providers/home_provider.dart';
 import '../../providers/investor_tracking_provider.dart';
 
-/// Modal bottom sheet for searching and adding investors.
+/// Modal bottom sheet for selecting and adding investors.
 ///
 /// Features:
-/// - Search by investor name
-/// - Shows results with investor type and transparency
+/// - Shows all available investors by default
+/// - Search/filter by investor name
+/// - Shows tracking count and limit based on subscription
 /// - Checks subscription limits before adding
 /// - Shows calm UpgradePrompt if limit exceeded
 class InvestorSearchModal extends ConsumerStatefulWidget {
@@ -28,9 +31,9 @@ class InvestorSearchModal extends ConsumerStatefulWidget {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (context) => DraggableScrollableSheet(
-        initialChildSize: 0.7,
+        initialChildSize: 0.85,
         minChildSize: 0.5,
-        maxChildSize: 0.9,
+        maxChildSize: 0.95,
         expand: false,
         builder: (context, scrollController) => const InvestorSearchModal(),
       ),
@@ -57,12 +60,42 @@ class _InvestorSearchModalState extends ConsumerState<InvestorSearchModal> {
   void _onSearchChanged(String value) {
     _debouncer.run(() {
       setState(() {
-        _searchQuery = value.trim();
+        _searchQuery = value.trim().toLowerCase();
       });
     });
   }
 
   Future<void> _onInvestorSelected(InvestorCardModel investor) async {
+    // Check subscription limits before attempting to add
+    final subscription = ref.read(subscriptionProvider).valueOrNull;
+    final currentCount = subscription?.monitoredInvestorsCount ?? 0;
+    final maxAllowed = subscription?.maxMonitoredInvestors ?? 2;
+    final isUnlimited = maxAllowed == -1;
+
+    // Check if limit would be exceeded
+    if (!isUnlimited && currentCount >= maxAllowed) {
+      String upgradeMessage;
+
+      if (subscription?.tier == 'free') {
+        upgradeMessage = 'Free users can track up to 2 investors (including Berkshire Hathaway). '
+            'Upgrade to Pro to track up to 10 investors.';
+      } else if (subscription?.tier == 'pro') {
+        upgradeMessage = 'Pro users can track up to 10 investors. '
+            'Upgrade to Pro+ for unlimited investor tracking.';
+      } else {
+        upgradeMessage = 'You\'ve reached your tracking limit.';
+      }
+
+      await UpgradePrompt.show(
+        context,
+        title: 'Tracking Limit Reached',
+        message: upgradeMessage,
+        ctaText: subscription?.tier == 'pro' ? 'Upgrade to Pro+' : 'Upgrade to Pro',
+      );
+      return;
+    }
+
+    // Proceed with adding investor
     final result = await ref
         .read(investorTrackingProvider.notifier)
         .addInvestor(investor.id);
@@ -73,7 +106,7 @@ class _InvestorSearchModalState extends ConsumerState<InvestorSearchModal> {
       Navigator.of(context).pop();
       context.push('/investor/${investor.id}');
     } else if (result.limitReached) {
-      // Show calm upgrade prompt
+      // Show calm upgrade prompt (backup check)
       await UpgradePrompt.show(
         context,
         title: 'Tracking Limit Reached',
@@ -92,9 +125,18 @@ class _InvestorSearchModalState extends ConsumerState<InvestorSearchModal> {
 
   @override
   Widget build(BuildContext context) {
-    final searchResults = _searchQuery.isNotEmpty
-        ? ref.watch(investorSearchProvider(_searchQuery))
-        : const AsyncValue<List<InvestorCardModel>>.data([]);
+    // Watch locale to rebuild when language changes
+    ref.watch(localeProvider);
+
+    final allInvestors = ref.watch(allInvestorsProvider);
+    final subscription = ref.watch(subscriptionProvider);
+
+    // Get tracking info
+    final currentCount = subscription.valueOrNull?.monitoredInvestorsCount ?? 0;
+    final maxAllowed = subscription.valueOrNull?.maxMonitoredInvestors ?? 2;
+    final isUnlimited = maxAllowed == -1;
+    final canAddMore = isUnlimited || currentCount < maxAllowed;
+    final tierName = subscription.valueOrNull?.tierDisplayName ?? 'Free';
 
     return Container(
       decoration: const BoxDecoration(
@@ -113,20 +155,46 @@ class _InvestorSearchModalState extends ConsumerState<InvestorSearchModal> {
               borderRadius: BorderRadius.circular(2),
             ),
           ),
-          // Header
+          // Header with tracking count
           Padding(
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                const Expanded(
-                  child: Text(
-                    'Add Investor',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -0.3,
-                    ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Add Investor',
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      // Tracking count indicator
+                      Row(
+                        children: [
+                          Icon(
+                            canAddMore ? Icons.check_circle_outline : Icons.info_outline,
+                            color: canAddMore ? AppColors.success : AppColors.warning,
+                            size: 14,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            isUnlimited
+                                ? 'Tracking $currentCount investors ($tierName)'
+                                : 'Tracking $currentCount of $maxAllowed investors ($tierName)',
+                            style: TextStyle(
+                              color: canAddMore ? AppColors.textSecondary : AppColors.warning,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
                 IconButton(
@@ -146,13 +214,12 @@ class _InvestorSearchModalState extends ConsumerState<InvestorSearchModal> {
             child: TextField(
               controller: _searchController,
               onChanged: _onSearchChanged,
-              autofocus: true,
               style: const TextStyle(
                 color: AppColors.textPrimary,
                 fontSize: 15,
               ),
               decoration: InputDecoration(
-                hintText: 'Search by investor name...',
+                hintText: 'Filter investors...',
                 hintStyle: const TextStyle(
                   color: AppColors.textTertiary,
                 ),
@@ -175,17 +242,21 @@ class _InvestorSearchModalState extends ConsumerState<InvestorSearchModal> {
             ),
           ),
           const SizedBox(height: 16),
-          // Results
+          // Investor list
           Expanded(
-            child: searchResults.when(
+            child: allInvestors.when(
               data: (investors) {
-                if (_searchQuery.isEmpty) {
-                  return _buildEmptyState();
-                }
-                if (investors.isEmpty) {
+                // Filter by search query
+                final filtered = _searchQuery.isEmpty
+                    ? investors
+                    : investors.where((i) =>
+                        i.name.toLowerCase().contains(_searchQuery) ||
+                        i.investorType.toLowerCase().contains(_searchQuery)).toList();
+
+                if (filtered.isEmpty) {
                   return _buildNoResults();
                 }
-                return _buildResults(investors);
+                return _buildInvestorList(filtered, canAddMore);
               },
               loading: () => const Center(
                 child: CircularProgressIndicator(
@@ -194,37 +265,6 @@ class _InvestorSearchModalState extends ConsumerState<InvestorSearchModal> {
                 ),
               ),
               error: (_, __) => _buildError(),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEmptyState() {
-    return const Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.person_search_outlined,
-            color: AppColors.textTertiary,
-            size: 48,
-          ),
-          SizedBox(height: 16),
-          Text(
-            'Search for investors',
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 15,
-            ),
-          ),
-          SizedBox(height: 8),
-          Text(
-            'Try "ARK", "Berkshire", or "Bridgewater"',
-            style: TextStyle(
-              color: AppColors.textTertiary,
-              fontSize: 13,
             ),
           ),
         ],
@@ -278,15 +318,16 @@ class _InvestorSearchModalState extends ConsumerState<InvestorSearchModal> {
     );
   }
 
-  Widget _buildResults(List<InvestorCardModel> investors) {
+  Widget _buildInvestorList(List<InvestorCardModel> investors, bool canAddMore) {
     return ListView.separated(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       itemCount: investors.length,
       separatorBuilder: (_, __) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         final investor = investors[index];
-        return _InvestorSearchResult(
+        return _InvestorListItem(
           investor: investor,
+          canAdd: canAddMore,
           onTap: () => _onInvestorSelected(investor),
         );
       },
@@ -294,24 +335,28 @@ class _InvestorSearchModalState extends ConsumerState<InvestorSearchModal> {
   }
 }
 
-class _InvestorSearchResult extends StatefulWidget {
+class _InvestorListItem extends StatefulWidget {
   final InvestorCardModel investor;
+  final bool canAdd;
   final VoidCallback onTap;
 
-  const _InvestorSearchResult({
+  const _InvestorListItem({
     required this.investor,
+    required this.canAdd,
     required this.onTap,
   });
 
   @override
-  State<_InvestorSearchResult> createState() => _InvestorSearchResultState();
+  State<_InvestorListItem> createState() => _InvestorListItemState();
 }
 
-class _InvestorSearchResultState extends State<_InvestorSearchResult> {
+class _InvestorListItemState extends State<_InvestorListItem> {
   bool _isHovered = false;
 
   @override
   Widget build(BuildContext context) {
+    final isDefault = widget.investor.id == 'berkshire-hathaway';
+
     return MouseRegion(
       onEnter: (_) => setState(() => _isHovered = true),
       onExit: (_) => setState(() => _isHovered = false),
@@ -321,8 +366,7 @@ class _InvestorSearchResultState extends State<_InvestorSearchResult> {
           duration: const Duration(milliseconds: 150),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color:
-                _isHovered ? AppColors.surfaceLight : AppColors.backgroundAlt,
+            color: _isHovered ? AppColors.surfaceLight : AppColors.backgroundAlt,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: _isHovered
@@ -334,11 +378,11 @@ class _InvestorSearchResultState extends State<_InvestorSearchResult> {
             children: [
               // Avatar
               Container(
-                width: 40,
-                height: 40,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
                   color: AppColors.primary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Center(
                   child: Text(
@@ -347,7 +391,7 @@ class _InvestorSearchResultState extends State<_InvestorSearchResult> {
                         : '?',
                     style: const TextStyle(
                       color: AppColors.primary,
-                      fontSize: 16,
+                      fontSize: 18,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -359,17 +403,42 @@ class _InvestorSearchResultState extends State<_InvestorSearchResult> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      widget.investor.name,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            widget.investor.name,
+                            style: const TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (isDefault) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppColors.success.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Text(
+                              'FREE',
+                              style: TextStyle(
+                                color: AppColors.success,
+                                fontSize: 9,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Row(
                       children: [
                         Text(
@@ -381,8 +450,8 @@ class _InvestorSearchResultState extends State<_InvestorSearchResult> {
                         ),
                         const SizedBox(width: 8),
                         Container(
-                          width: 4,
-                          height: 4,
+                          width: 3,
+                          height: 3,
                           decoration: const BoxDecoration(
                             color: AppColors.textTertiary,
                             shape: BoxShape.circle,
@@ -410,11 +479,13 @@ class _InvestorSearchResultState extends State<_InvestorSearchResult> {
                 ),
               ],
               const SizedBox(width: 8),
-              // Add icon
+              // Add icon (dimmed if at limit and not unlimited)
               Icon(
-                Icons.add_circle_outline,
-                color: _isHovered ? AppColors.primary : AppColors.textTertiary,
-                size: 20,
+                widget.canAdd ? Icons.add_circle_outline : Icons.lock_outline,
+                color: widget.canAdd
+                    ? (_isHovered ? AppColors.primary : AppColors.textTertiary)
+                    : AppColors.textTertiary.withValues(alpha: 0.5),
+                size: 22,
               ),
             ],
           ),

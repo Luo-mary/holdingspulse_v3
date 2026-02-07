@@ -9,6 +9,10 @@ COMPLIANCE:
 GEMINI 3 HACKATHON:
 - Multimodal analysis endpoints for chart/document analysis
 - Enhanced reasoning for deep financial pattern detection
+
+LOCALIZATION:
+- Supports multiple languages for AI responses
+- Language is extracted from Accept-Language header
 """
 import json
 import logging
@@ -16,7 +20,7 @@ import os
 from datetime import date, timedelta
 from uuid import UUID
 from typing import Optional
-from fastapi import APIRouter, HTTPException, status, UploadFile, File, Form
+from fastapi import APIRouter, HTTPException, status, UploadFile, File, Form, Header
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
@@ -44,9 +48,37 @@ from app.services.reasoning_demo import (
     to_company_rationale_response,
     run_reasoning_demo,
 )
+from app.schemas.reasoning import (
+    MultiAgentReasoningRequest,
+    MultiAgentReasoningResponse,
+)
+from app.services.multi_agent_reasoning import (
+    get_multi_agent_reasoning_for_change,
+)
+from app.services.cusip_lookup import get_cusip_from_ticker
+from app.services.language import normalize_language_code, DEFAULT_LANGUAGE
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+def get_language_from_header(accept_language: Optional[str] = None) -> str:
+    """
+    Extract the preferred language from the Accept-Language header.
+
+    Args:
+        accept_language: The Accept-Language header value (e.g., "zh-CN,zh;q=0.9,en;q=0.8")
+
+    Returns:
+        Normalized language code (e.g., "zh", "en", "es")
+    """
+    if not accept_language:
+        return DEFAULT_LANGUAGE
+
+    # Parse Accept-Language header (take the first language)
+    # Format: "zh-CN,zh;q=0.9,en;q=0.8"
+    first_lang = accept_language.split(",")[0].split(";")[0].strip()
+    return normalize_language_code(first_lang)
 
 
 @router.get("/investor-summary/{investor_id}", response_model=AISummaryResponse)
@@ -55,22 +87,30 @@ async def get_investor_ai_summary(
     user: OptionalUser,
     db: DB,
     days: int = 30,
+    accept_language: Optional[str] = Header(None, alias="Accept-Language"),
 ):
     """
     Generate AI summary for investor's recent disclosed changes.
-    
+
     COMPLIANCE NOTE:
     - This endpoint returns descriptive, historical analysis only
     - All interpretations are framed as hypotheses
     - Response includes mandatory disclaimers
-    
+
+    LOCALIZATION:
+    - Respects Accept-Language header for response language
+    - Supports: en, zh, es, ja, ko, de, fr, ar
+
     Args:
         investor_id: UUID of the investor to summarize
         days: Number of days to look back (default 30)
-    
+        accept_language: Accept-Language header for response localization
+
     Returns:
-        AISummaryResponse with compliance-aware fields
+        AISummaryResponse with compliance-aware fields in requested language
     """
+    # Extract language from header
+    language = get_language_from_header(accept_language)
     # Resolve UUID or slug
     investor_uuid = await _resolve_investor_uuid(investor_id, db)
 
@@ -114,9 +154,9 @@ async def get_investor_ai_summary(
             disclaimer="This is not investment advice.",
         )
     
-    # Generate AI summary
-    summary = await generate_investor_summary(investor, changes)
-    
+    # Generate AI summary with language support
+    summary = await generate_investor_summary(investor, changes, language=language)
+
     return summary
 
 
@@ -125,10 +165,11 @@ async def generate_company_rationale_report(
     request: AICompanyRationaleRequest,
     user: OptionalUser,
     db: DB,
+    accept_language: Optional[str] = Header(None, alias="Accept-Language"),
 ):
     """
     Generate AI rationale for an investor's disclosed activity in a company.
-    
+
     COMPLIANCE NOTE:
     - This endpoint returns hypothetical analysis only
     - All rationales are framed as possible explanations, not facts
@@ -159,8 +200,9 @@ async def generate_company_rationale_report(
         )
 
     # Get company (optional — may not exist yet if company profiles haven't been refreshed)
+    ticker_to_query = request.ticker.upper()
     company_result = await db.execute(
-        select(Company).where(Company.ticker == request.ticker.upper())
+        select(Company).where(Company.ticker == ticker_to_query)
     )
     company = company_result.scalar_one_or_none()
 
@@ -169,24 +211,52 @@ async def generate_company_rationale_report(
         select(InvestorAction)
         .where(
             InvestorAction.investor_id == investor_uuid,
-            InvestorAction.ticker == request.ticker.upper(),
+            InvestorAction.ticker == ticker_to_query,
         )
         .order_by(InvestorAction.trade_date.desc())
         .limit(20)
     )
-    actions = actions_result.scalars().all()
-    
+    actions = list(actions_result.scalars().all())
+
     changes_result = await db.execute(
         select(HoldingsChange)
         .where(
             HoldingsChange.investor_id == investor_uuid,
-            HoldingsChange.ticker == request.ticker.upper(),
+            HoldingsChange.ticker == ticker_to_query,
         )
         .order_by(HoldingsChange.to_date.desc())
         .limit(10)
     )
-    changes = changes_result.scalars().all()
-    
+    changes = list(changes_result.scalars().all())
+
+    # If no results, try reverse lookup (ticker -> CUSIP)
+    # This handles frontend sending resolved ticker "KHC" when DB has CUSIP "500754106"
+    if not actions and not changes:
+        cusip = get_cusip_from_ticker(ticker_to_query)
+        if cusip:
+            logger.info(f"Reverse lookup for company-rationale: {ticker_to_query} -> CUSIP {cusip}")
+            actions_result = await db.execute(
+                select(InvestorAction)
+                .where(
+                    InvestorAction.investor_id == investor_uuid,
+                    InvestorAction.ticker == cusip,
+                )
+                .order_by(InvestorAction.trade_date.desc())
+                .limit(20)
+            )
+            actions = list(actions_result.scalars().all())
+
+            changes_result = await db.execute(
+                select(HoldingsChange)
+                .where(
+                    HoldingsChange.investor_id == investor_uuid,
+                    HoldingsChange.ticker == cusip,
+                )
+                .order_by(HoldingsChange.to_date.desc())
+                .limit(10)
+            )
+            changes = list(changes_result.scalars().all())
+
     if not actions and not changes:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -505,6 +575,235 @@ async def get_compliance_info():
         "ai_provider": "Gemini 3 (Google DeepMind)",
         "hackathon": "Gemini 3 Global Hackathon Submission",
     }
+
+
+# =============================================================================
+# INVESTOR REPORT EMAIL ENDPOINT
+# =============================================================================
+
+@router.post("/investor-report/{investor_id}")
+async def generate_and_send_investor_report(
+    investor_id: str,
+    user: CurrentUser,
+    db: DB,
+    format: str = "email",
+    language: str = "en",
+):
+    """
+    Generate a comprehensive investor report and send it via email.
+
+    The report includes:
+    - Portfolio overview with sector breakdown
+    - Recent holdings changes with AI reasoning
+    - Top buys and sells analysis
+    - Investment thesis hypotheses
+    - Compliance disclaimers
+
+    COMPLIANCE:
+    - All analysis is descriptive and hypothetical
+    - Includes mandatory disclaimers
+    - No investment recommendations
+    """
+    from app.services.email import send_email
+    from app.config import settings
+
+    # Resolve investor
+    investor_uuid = await _resolve_investor_uuid(investor_id, db)
+
+    investor_result = await db.execute(
+        select(Investor)
+        .where(Investor.id == investor_uuid, Investor.is_active == True)
+    )
+    investor = investor_result.scalar_one_or_none()
+
+    if not investor:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Investor not found",
+        )
+
+    # Get recent changes (last 30 days)
+    start_date = date.today() - timedelta(days=30)
+    changes_result = await db.execute(
+        select(HoldingsChange)
+        .where(
+            HoldingsChange.investor_id == investor_uuid,
+            HoldingsChange.to_date >= start_date,
+        )
+        .order_by(HoldingsChange.shares_delta.desc().nullsfirst())
+        .limit(50)
+    )
+    changes = changes_result.scalars().all()
+
+    # Separate buys and sells
+    buys = [c for c in changes if c.change_type in ('NEW', 'ADDED')]
+    sells = [c for c in changes if c.change_type in ('REDUCED', 'SOLD_OUT')]
+
+    # Sort by absolute share delta
+    buys.sort(key=lambda x: abs(x.shares_delta or 0), reverse=True)
+    sells.sort(key=lambda x: abs(x.shares_delta or 0), reverse=True)
+
+    # Format numbers
+    def fmt_shares(n):
+        if n is None:
+            return "N/A"
+        return f"{n:,.0f}"
+
+    def fmt_value(n):
+        if n is None:
+            return "N/A"
+        if abs(n) >= 1_000_000_000:
+            return f"${n/1_000_000_000:.1f}B"
+        if abs(n) >= 1_000_000:
+            return f"${n/1_000_000:.1f}M"
+        return f"${n:,.0f}"
+
+    # Build HTML email content
+    buys_html = ""
+    for c in buys[:5]:
+        buys_html += f"""
+        <tr>
+            <td style="padding: 8px; border-bottom: 1px solid #eee;">{c.ticker}</td>
+            <td style="padding: 8px; border-bottom: 1px solid #eee;">{c.company_name or ''}</td>
+            <td style="padding: 8px; border-bottom: 1px solid #eee; color: #22c55e;">+{fmt_shares(c.shares_delta)}</td>
+            <td style="padding: 8px; border-bottom: 1px solid #eee;">{fmt_value(c.value_after)}</td>
+        </tr>
+        """
+
+    sells_html = ""
+    for c in sells[:5]:
+        sells_html += f"""
+        <tr>
+            <td style="padding: 8px; border-bottom: 1px solid #eee;">{c.ticker}</td>
+            <td style="padding: 8px; border-bottom: 1px solid #eee;">{c.company_name or ''}</td>
+            <td style="padding: 8px; border-bottom: 1px solid #eee; color: #ef4444;">{fmt_shares(c.shares_delta)}</td>
+            <td style="padding: 8px; border-bottom: 1px solid #eee;">{fmt_value(c.value_after)}</td>
+        </tr>
+        """
+
+    # Generate AI summary if API key available
+    ai_summary = ""
+    if settings.gemini_api_key:
+        try:
+            summary_result = await generate_investor_summary(
+                investor=investor,
+                changes=changes[:20],
+                disclosure_sources=investor.disclosure_sources if hasattr(investor, 'disclosure_sources') else [],
+            )
+            if summary_result:
+                ai_summary = f"""
+                <div style="background: #f0fdf4; padding: 16px; border-radius: 8px; margin: 16px 0;">
+                    <h3 style="color: #166534; margin: 0 0 8px 0;">AI Analysis Summary</h3>
+                    <p style="color: #15803d; margin: 0;">{summary_result.headline}</p>
+                    <ul style="color: #166534; margin: 8px 0 0 0; padding-left: 20px;">
+                        {''.join(f'<li>{h}</li>' for h in (summary_result.highlights or [])[:3])}
+                    </ul>
+                </div>
+                """
+        except Exception as e:
+            logger.warning(f"AI summary generation failed: {e}")
+
+    html_content = f"""
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; color: #1f2937;">
+        <div style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); padding: 24px; border-radius: 12px 12px 0 0;">
+            <h1 style="color: white; margin: 0; font-size: 24px;">Portfolio Analysis Report</h1>
+            <p style="color: rgba(255,255,255,0.9); margin: 8px 0 0 0;">{investor.name}</p>
+        </div>
+
+        <div style="background: white; padding: 24px; border: 1px solid #e5e7eb; border-top: none;">
+            <p style="color: #6b7280; font-size: 14px;">
+                Report generated on {date.today().strftime('%B %d, %Y')} • Last 30 days of disclosed activity
+            </p>
+
+            {ai_summary}
+
+            <h2 style="color: #1f2937; font-size: 18px; margin-top: 24px;">Top Buys</h2>
+            <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+                <thead>
+                    <tr style="background: #f9fafb;">
+                        <th style="padding: 8px; text-align: left;">Ticker</th>
+                        <th style="padding: 8px; text-align: left;">Company</th>
+                        <th style="padding: 8px; text-align: left;">Shares</th>
+                        <th style="padding: 8px; text-align: left;">Value</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {buys_html if buys_html else '<tr><td colspan="4" style="padding: 16px; text-align: center; color: #9ca3af;">No buys in this period</td></tr>'}
+                </tbody>
+            </table>
+
+            <h2 style="color: #1f2937; font-size: 18px; margin-top: 24px;">Top Sells</h2>
+            <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+                <thead>
+                    <tr style="background: #f9fafb;">
+                        <th style="padding: 8px; text-align: left;">Ticker</th>
+                        <th style="padding: 8px; text-align: left;">Company</th>
+                        <th style="padding: 8px; text-align: left;">Shares</th>
+                        <th style="padding: 8px; text-align: left;">Value</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {sells_html if sells_html else '<tr><td colspan="4" style="padding: 16px; text-align: center; color: #9ca3af;">No sells in this period</td></tr>'}
+                </tbody>
+            </table>
+
+            <div style="margin-top: 24px; padding: 16px; background: #fef3c7; border-radius: 8px;">
+                <p style="color: #92400e; font-size: 12px; margin: 0;">
+                    <strong>Disclaimer:</strong> This report is for informational purposes only and does not constitute investment advice.
+                    AI-generated analysis represents hypothetical reasoning based on publicly disclosed information, not the investor's actual rationale.
+                    Past holdings changes do not indicate future actions. Always consult a qualified financial advisor before making investment decisions.
+                </p>
+            </div>
+        </div>
+
+        <div style="background: #1f2937; padding: 16px; border-radius: 0 0 12px 12px; text-align: center;">
+            <p style="color: #9ca3af; font-size: 12px; margin: 0;">
+                Powered by WhyTheyBuy • Gemini 3 AI Analysis
+            </p>
+        </div>
+    </div>
+    """
+
+    # Send email
+    try:
+        await send_email(
+            to_email=user.email,
+            subject=f"Portfolio Report: {investor.name}",
+            html_content=html_content,
+        )
+
+        # Create report record
+        report = Report(
+            user_id=user.id,
+            investor_id=investor.id,
+            report_type="investor_change",
+            report_date=date.today(),
+            title=f"Portfolio Report: {investor.name}",
+            summary_json={
+                "buys_count": len(buys),
+                "sells_count": len(sells),
+                "total_changes": len(changes),
+            },
+            email_sent=True,
+            email_sent_at=date.today(),
+            email_recipient=user.email,
+        )
+        db.add(report)
+        await db.commit()
+
+        return {
+            "status": "success",
+            "message": f"Report sent to {user.email}",
+            "investor": investor.name,
+            "changes_included": len(changes),
+        }
+
+    except Exception as e:
+        logger.error(f"Failed to send report email: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to send report. Please try again later.",
+        )
 
 
 # =============================================================================
@@ -859,6 +1158,235 @@ async def reasoning_demo_endpoint(
         )
 
 
+@router.post("/multi-agent-reasoning", response_model=MultiAgentReasoningResponse)
+async def get_multi_agent_reasoning(
+    request: MultiAgentReasoningRequest,
+    user: OptionalUser,
+    db: DB,
+    accept_language: Optional[str] = Header(None, alias="Accept-Language"),
+):
+    """
+    Generate multi-agent reasoning analysis for a portfolio change.
+
+    This endpoint provides 6 different perspective analyses:
+    - Fundamental Analysis: Financial metrics, valuation, balance sheet
+    - Market Context: Sector trends, macro environment, peer comparison
+    - Technical Analysis: Price patterns, volume, technical indicators
+    - Bullish Perspective: Arguments supporting the position
+    - Bearish Perspective: Risk factors and concerns
+    - Synthesis: Balanced conclusion combining all perspectives
+
+    COMPLIANCE:
+    - All analysis is HYPOTHETICAL and for educational purposes only
+    - NO buy/sell recommendations or investment advice
+    - NO predictions of future price movements
+    - Confidence capped at "medium" (never "high")
+    - Mandatory disclaimers on each perspective card
+
+    LOCALIZATION:
+    - Respects Accept-Language header for response language
+    - Supports: en, zh, es, ja, ko, de, fr, ar
+
+    Args:
+        request: Contains investor_id and ticker
+        accept_language: Accept-Language header for response localization
+
+    Returns:
+        MultiAgentReasoningResponse with 6 perspective cards in requested language
+    """
+    import time
+    start_time = time.time()
+    user_email = user.email if user else "anonymous"
+
+    # Extract language from header
+    language = get_language_from_header(accept_language)
+
+    logger.info("=" * 60)
+    logger.info("AI REASONING REQUEST STARTED")
+    logger.info(f"  User: {user_email}")
+    logger.info(f"  Investor ID: {request.investor_id}")
+    logger.info(f"  Ticker: {request.ticker}")
+    logger.info(f"  Change Type: {request.change_type or 'not specified'}")
+    logger.info(f"  Language: {language}")
+    logger.info("=" * 60)
+
+    # Resolve investor
+    investor_uuid = await _resolve_investor_uuid(str(request.investor_id), db)
+
+    investor_result = await db.execute(
+        select(Investor)
+        .options(selectinload(Investor.disclosure_sources))
+        .where(Investor.id == investor_uuid, Investor.is_active == True)
+    )
+    investor = investor_result.scalar_one_or_none()
+
+    if not investor:
+        logger.warning(f"  [FAIL] Investor not found: {request.investor_id}")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Investor not found",
+        )
+
+    logger.info(f"  [OK] Found investor: {investor.name}")
+
+    resolved_ticker = request.ticker.upper()
+
+    # Get company info
+    company_result = await db.execute(
+        select(Company).where(Company.ticker == resolved_ticker)
+    )
+    company = company_result.scalar_one_or_none()
+    company_name = company.name if company else resolved_ticker
+    logger.info(f"  [OK] Company: {company_name} ({resolved_ticker})")
+
+    # Get investor's changes for this ticker
+    # First try with the ticker as-is
+    changes_result = await db.execute(
+        select(HoldingsChange)
+        .where(
+            HoldingsChange.investor_id == investor_uuid,
+            HoldingsChange.ticker == resolved_ticker,
+        )
+        .order_by(HoldingsChange.to_date.desc())
+        .limit(5)
+    )
+    changes = list(changes_result.scalars().all())
+
+    # If no changes found, try reverse lookup (ticker -> CUSIP)
+    # This handles the case where frontend sends resolved ticker "KHC"
+    # but database stores the original CUSIP "500754106"
+    db_ticker = resolved_ticker  # The ticker used for DB query
+    if not changes:
+        cusip = get_cusip_from_ticker(resolved_ticker)
+        if cusip:
+            logger.info(f"Reverse lookup: {resolved_ticker} -> CUSIP {cusip}")
+            changes_result = await db.execute(
+                select(HoldingsChange)
+                .where(
+                    HoldingsChange.investor_id == investor_uuid,
+                    HoldingsChange.ticker == cusip,
+                )
+                .order_by(HoldingsChange.to_date.desc())
+                .limit(5)
+            )
+            changes = list(changes_result.scalars().all())
+            if changes:
+                db_ticker = cusip  # Remember we used CUSIP for the query
+                # Also try to get company name from the change record
+                if not company and changes[0].company_name:
+                    company_name = changes[0].company_name
+
+    if not changes:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No disclosed activity found for this investor and company",
+        )
+
+    # If change_type is specified in request, filter to that specific transaction
+    if request.change_type:
+        requested_type = request.change_type.upper()
+        matching_changes = [
+            c for c in changes
+            if c.change_type and c.change_type.value.upper() == requested_type
+        ]
+        if matching_changes:
+            changes = matching_changes
+            logger.info(f"Filtered to {len(changes)} changes matching type {requested_type}")
+        else:
+            # No match found - try searching by CUSIP for this change_type
+            cusip = get_cusip_from_ticker(resolved_ticker)
+            if cusip:
+                logger.info(f"No {requested_type} found for {resolved_ticker}, trying CUSIP {cusip}")
+                cusip_changes_result = await db.execute(
+                    select(HoldingsChange)
+                    .where(
+                        HoldingsChange.investor_id == investor_uuid,
+                        HoldingsChange.ticker == cusip,
+                    )
+                    .order_by(HoldingsChange.to_date.desc())
+                    .limit(5)
+                )
+                cusip_changes = list(cusip_changes_result.scalars().all())
+                cusip_matching = [
+                    c for c in cusip_changes
+                    if c.change_type and c.change_type.value.upper() == requested_type
+                ]
+                if cusip_matching:
+                    changes = cusip_matching
+                    logger.info(f"Found {len(changes)} matching changes via CUSIP {cusip}")
+                    # Update company name if available
+                    if cusip_matching[0].company_name:
+                        company_name = cusip_matching[0].company_name
+                else:
+                    logger.warning(f"No changes found matching type {requested_type}, using most recent")
+            else:
+                logger.warning(f"No changes found matching type {requested_type}, using most recent")
+
+    # Get the most recent change details
+    latest_change = changes[0]
+    change_type = latest_change.change_type.value.upper() if latest_change.change_type else "CHANGED"
+    shares_change = int(latest_change.shares_delta) if latest_change.shares_delta else None
+    value_change = float(latest_change.value_delta) if latest_change.value_delta else None
+
+    logger.info(f"  [OK] Found transaction: {change_type}")
+    logger.info(f"       Shares delta: {shares_change:,}" if shares_change else "       Shares delta: N/A")
+    logger.info(f"       Value delta: ${value_change:,.0f}" if value_change else "       Value delta: N/A")
+    logger.info("-" * 60)
+    logger.info("  Calling Gemini AI for 6-perspective analysis...")
+
+    try:
+        ai_start_time = time.time()
+        result = await get_multi_agent_reasoning_for_change(
+            investor_name=investor.name,
+            ticker=resolved_ticker,
+            company_name=company_name,
+            change_type=change_type,
+            shares_change=shares_change,
+            value_change=value_change,
+            language=language,
+        )
+        ai_duration = time.time() - ai_start_time
+        total_duration = time.time() - start_time
+
+        logger.info(f"  [SUCCESS] AI reasoning generated in {language}")
+        logger.info(f"       Cards generated: {len(result.cards)}")
+        logger.info(f"       AI call duration: {ai_duration:.2f}s")
+        logger.info(f"       Total request duration: {total_duration:.2f}s")
+        logger.info("=" * 60)
+
+        return result
+
+    except RuntimeError as e:
+        total_duration = time.time() - start_time
+        logger.error(f"  [FAIL] RuntimeError after {total_duration:.2f}s: {e}")
+        logger.error("=" * 60)
+        if "GEMINI_API_KEY" in str(e):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Gemini API key not configured. Please set GEMINI_API_KEY environment variable.",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Multi-agent reasoning engine failed: {str(e)}",
+        )
+    except json.JSONDecodeError as e:
+        total_duration = time.time() - start_time
+        logger.error(f"  [FAIL] JSON parse error after {total_duration:.2f}s: {e}")
+        logger.error("=" * 60)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to parse Gemini response: {str(e)}",
+        )
+    except Exception as e:
+        total_duration = time.time() - start_time
+        logger.error(f"  [FAIL] Unexpected error after {total_duration:.2f}s: {e}")
+        logger.error("=" * 60)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Unexpected error: {str(e)}",
+        )
+
+
 @router.get("/gemini-capabilities")
 async def get_gemini_capabilities():
     """
@@ -882,6 +1410,11 @@ async def get_gemini_capabilities():
                     "name": "6-Pillar Reasoning Analysis",
                     "endpoint": "/api/ai/reasoning-demo",
                     "description": "Synchronous reasoning demo with institutional investment strategy analysis",
+                },
+                {
+                    "name": "Multi-Agent Reasoning (TradingAgents-inspired)",
+                    "endpoint": "/api/ai/multi-agent-reasoning",
+                    "description": "6-perspective analysis inspired by TradingAgents paper: Fundamental, Market Context, Technical, Bullish, Bearish, Synthesis",
                 },
                 {
                     "name": "Multimodal Chart Analysis",

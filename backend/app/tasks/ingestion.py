@@ -16,6 +16,7 @@ from app.models.holdings import (
     InvestorAction,
     SnapshotSource,
     ActionType,
+    ChangeType,
 )
 from app.services.diff import compute_holdings_diff, diff_to_db_model
 from app.services.market_data import get_price_range, get_single_day_price
@@ -275,19 +276,9 @@ async def ingest_ark_fund(db, investor: Investor):
 
 
 async def ingest_ark_trades(db):
-    """Ingest ARK daily trades."""
-    logger.info("Fetching ARK trades")
-    
-    headers = {
-        "User-Agent": "Mozilla/5.0 (compatible; HoldingsPulse/1.0)",
-    }
-    async with httpx.AsyncClient(follow_redirects=True, headers=headers) as client:
-        response = await client.get(ARK_TRADES_URL, timeout=60.0)
-        response.raise_for_status()
-        csv_content = response.text
-    
-    reader = csv.DictReader(io.StringIO(csv_content))
-    
+    """Ingest ARK daily trades from arkfunds.io API and create holdings changes."""
+    logger.info("Fetching ARK trades from arkfunds.io API")
+
     # Get all ARK investors
     result = await db.execute(
         select(Investor)
@@ -299,61 +290,149 @@ async def ingest_ark_trades(db):
         .options(selectinload(Investor.disclosure_sources))
     )
     investors = {i.short_name: i for i in result.scalars().all()}
-    
+
+    if not investors:
+        logger.warning("No ARK investors found")
+        return
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (compatible; HoldingsPulse/1.0)",
+    }
+
     trades_added = 0
-    for row in reader:
-        fund = row.get("fund", "").strip()
-        if fund not in investors:
-            continue
-        
-        investor = investors[fund]
-        
-        try:
-            trade_date = datetime.strptime(row.get("date", ""), "%m/%d/%Y").date()
-        except ValueError:
-            continue
-        
-        # Check if trade already exists
-        existing = await db.execute(
-            select(InvestorAction).where(
-                InvestorAction.investor_id == investor.id,
-                InvestorAction.trade_date == trade_date,
-                InvestorAction.ticker == row.get("ticker", "").strip(),
-            )
-        )
-        if existing.scalar_one_or_none():
-            continue
-        
-        direction = row.get("direction", "").lower()
-        action_type = ActionType.BUY if direction == "buy" else ActionType.SELL
-        
-        shares = None
-        if row.get("shares"):
+    changes_added = 0
+
+    async with httpx.AsyncClient(follow_redirects=True, headers=headers) as client:
+        for fund_code, investor in investors.items():
             try:
-                shares = Decimal(row.get("shares", "0").replace(",", ""))
-            except:
-                pass
-        
-        # Get price for the trade date
-        price_data = await get_single_day_price(row.get("ticker", ""), trade_date)
-        
-        action = InvestorAction(
-            investor_id=investor.id,
-            action_type=action_type,
-            ticker=row.get("ticker", "").strip(),
-            company_name=row.get("company", "").strip(),
-            trade_date=trade_date,
-            shares=shares,
-            weight_percent=Decimal(row.get("weight", "0").replace("%", "")) if row.get("weight") else None,
-            price_range_low=price_data.get("low"),
-            price_range_high=price_data.get("high"),
-            fund_name=fund,
-        )
-        db.add(action)
-        trades_added += 1
-    
+                # Fetch trades for the last 7 days from arkfunds.io API
+                api_url = f"https://arkfunds.io/api/v2/etf/trades?symbol={fund_code}"
+                response = await client.get(api_url, timeout=30.0)
+
+                if response.status_code != 200:
+                    logger.warning(f"arkfunds.io API returned {response.status_code} for {fund_code}")
+                    continue
+
+                data = response.json()
+                trades = data.get("trades", [])
+
+                if not trades:
+                    logger.info(f"No recent trades for {fund_code}")
+                    continue
+
+                logger.info(f"Found {len(trades)} trades for {fund_code}")
+
+                # Get the latest snapshot to calculate prices from holdings data
+                latest_snapshot_result = await db.execute(
+                    select(HoldingsSnapshot)
+                    .options(selectinload(HoldingsSnapshot.records))
+                    .where(HoldingsSnapshot.investor_id == investor.id)
+                    .order_by(HoldingsSnapshot.snapshot_date.desc())
+                    .limit(1)
+                )
+                latest_snapshot = latest_snapshot_result.scalar_one_or_none()
+
+                # Build a price lookup from holdings (market_value / shares)
+                price_lookup = {}
+                if latest_snapshot and latest_snapshot.records:
+                    for record in latest_snapshot.records:
+                        if record.ticker and record.shares and record.shares > 0 and record.market_value:
+                            price_lookup[record.ticker] = record.market_value / record.shares
+
+                for trade in trades:
+                    ticker = trade.get("ticker", "").strip()
+                    if not ticker:
+                        continue
+
+                    try:
+                        trade_date = datetime.strptime(trade.get("date", ""), "%Y-%m-%d").date()
+                    except ValueError:
+                        continue
+
+                    direction = trade.get("direction", "").lower()
+                    shares = trade.get("shares", 0)
+                    company_name = trade.get("company", "")
+                    etf_percent = trade.get("etf_percent", 0)
+
+                    # Calculate estimated value from price lookup
+                    estimated_price = price_lookup.get(ticker)
+                    value_delta = None
+                    if estimated_price and shares:
+                        value_delta = Decimal(str(shares)) * estimated_price
+                        if direction == "sell":
+                            value_delta = -value_delta
+
+                    # Check if trade action already exists
+                    existing_action = await db.execute(
+                        select(InvestorAction).where(
+                            InvestorAction.investor_id == investor.id,
+                            InvestorAction.trade_date == trade_date,
+                            InvestorAction.ticker == ticker,
+                        )
+                    )
+                    if not existing_action.scalar_one_or_none():
+                        action_type = ActionType.BUY if direction == "buy" else ActionType.SELL
+                        action = InvestorAction(
+                            investor_id=investor.id,
+                            action_type=action_type,
+                            ticker=ticker,
+                            company_name=company_name,
+                            trade_date=trade_date,
+                            shares=Decimal(str(shares)) if shares else None,
+                            weight_percent=Decimal(str(etf_percent)) if etf_percent else None,
+                            fund_name=fund_code,
+                            price_range_low=estimated_price,
+                            price_range_high=estimated_price,
+                        )
+                        db.add(action)
+                        trades_added += 1
+
+                    # Also create a HoldingsChange record for visibility in the app
+                    # Check if change already exists for this ticker/date/direction
+                    change_type = (
+                        ChangeType.ADDED if direction == "buy" else ChangeType.REDUCED
+                    )
+
+                    existing_change = await db.execute(
+                        select(HoldingsChange).where(
+                            HoldingsChange.investor_id == investor.id,
+                            HoldingsChange.ticker == ticker,
+                            HoldingsChange.to_date == trade_date,
+                            HoldingsChange.change_type == change_type,
+                        )
+                    )
+                    if not existing_change.scalar_one_or_none():
+                        # For buys, shares_delta is positive; for sells, negative
+                        shares_delta = Decimal(str(shares)) if shares else Decimal(0)
+                        if direction == "sell":
+                            shares_delta = -shares_delta
+
+                        change = HoldingsChange(
+                            investor_id=investor.id,
+                            ticker=ticker,
+                            company_name=company_name,
+                            change_type=change_type,
+                            from_date=trade_date - timedelta(days=1),
+                            to_date=trade_date,
+                            shares_delta=shares_delta,
+                            value_delta=value_delta,
+                            weight_after=Decimal(str(etf_percent)) if etf_percent else None,
+                            price_range_low=estimated_price,
+                            price_range_high=estimated_price,
+                        )
+                        db.add(change)
+                        changes_added += 1
+
+                # Update investor last_change_detected if we added changes
+                if changes_added > 0:
+                    investor.last_change_detected = datetime.utcnow()
+
+            except Exception as e:
+                logger.error(f"Error fetching trades for {fund_code}: {e}")
+                continue
+
     await db.commit()
-    logger.info(f"Added {trades_added} ARK trades")
+    logger.info(f"Added {trades_added} ARK trades and {changes_added} holdings changes")
 
 
 @celery_app.task(bind=True, max_retries=3)
@@ -399,29 +478,39 @@ async def check_investor_13f(db, investor: Investor):
         logger.warning(f"No CIK configured for {investor.name}")
         return
     cik = sec_source.source_config["cik"].lstrip("0").zfill(10)  # CIK must be 10 digits
-    
+
     # SEC EDGAR API endpoint for filings
     url = f"https://data.sec.gov/submissions/CIK{cik}.json"
-    
+
     async with httpx.AsyncClient(follow_redirects=True) as client:
         client.headers["User-Agent"] = "HoldingsPulse holdings@example.com"
         response = await client.get(url, timeout=30.0)
         response.raise_for_status()
         data = response.json()
-    
+
     # Find 13F-HR filings
     filings = data.get("filings", {}).get("recent", {})
     forms = filings.get("form", [])
     accession_numbers = filings.get("accessionNumber", [])
     filing_dates = filings.get("filingDate", [])
-    
+
+    # Check if we have any existing snapshots for this investor
+    existing_count = await db.execute(
+        select(HoldingsSnapshot).where(
+            HoldingsSnapshot.investor_id == investor.id,
+        )
+    )
+    has_existing_data = existing_count.scalar_one_or_none() is not None
+
+    # Collect 13F filings to process
+    filings_to_process = []
     for i, form in enumerate(forms):
         if form not in ["13F-HR", "13F-HR/A"]:
             continue
-        
+
         filing_date_str = filing_dates[i]
         filing_date = datetime.strptime(filing_date_str, "%Y-%m-%d").date()
-        
+
         # Check if we already have this filing
         existing = await db.execute(
             select(HoldingsSnapshot).where(
@@ -431,13 +520,27 @@ async def check_investor_13f(db, investor: Investor):
         )
         if existing.scalar_one_or_none():
             continue
-        
-        # New filing found!
-        logger.info(f"New 13F filing found for {investor.name}: {filing_date}")
-        
-        accession = accession_numbers[i].replace("-", "")
-        await ingest_13f_filing(db, investor, cik, accession, filing_date)
-        break  # Process one new filing at a time
+
+        filings_to_process.append({
+            "filing_date": filing_date,
+            "accession": accession_numbers[i].replace("-", ""),
+        })
+
+        # If we have existing data, only process the newest filing
+        # If no existing data, process 2 filings to compute initial diffs
+        if has_existing_data:
+            break
+        elif len(filings_to_process) >= 2:
+            break
+
+    # Process filings in reverse chronological order (oldest first) to build history
+    for filing_info in reversed(filings_to_process):
+        logger.info(f"New 13F filing found for {investor.name}: {filing_info['filing_date']}")
+        await ingest_13f_filing(
+            db, investor, cik,
+            filing_info["accession"],
+            filing_info["filing_date"]
+        )
 
 
 async def ingest_13f_filing(

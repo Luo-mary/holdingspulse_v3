@@ -3,7 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'app_colors.dart';
 
-/// HoldingsPulse Design System - Editorial Finance
+/// WhyTheyBuy Design System - Editorial Finance
 ///
 /// Premium dark theme with sophisticated typography
 /// Bloomberg Terminal meets modern luxury editorial
