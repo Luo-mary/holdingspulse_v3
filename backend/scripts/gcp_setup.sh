@@ -1,5 +1,5 @@
 #!/bin/bash
-# GCP Setup Script for HoldingsPulse
+# GCP Setup Script for WhyTheyBuy
 # This script automates the initial GCP infrastructure setup
 
 set -e
@@ -16,10 +16,10 @@ REGION="${GCP_REGION:-us-central1}"
 ZONE="${GCP_ZONE:-us-central1-a}"
 
 # Service names
-API_SERVICE_NAME="holdingspulse-api"
-DB_INSTANCE_NAME="holdingspulse-db"
-REDIS_INSTANCE_NAME="holdingspulse-redis"
-VPC_CONNECTOR_NAME="holdingspulse-connector"
+API_SERVICE_NAME="whytheybuy-api"
+DB_INSTANCE_NAME="whytheybuy-db"
+REDIS_INSTANCE_NAME="whytheybuy-redis"
+VPC_CONNECTOR_NAME="whytheybuy-connector"
 
 print_step() {
     echo -e "${GREEN}==>${NC} $1"
@@ -80,13 +80,13 @@ enable_apis() {
 create_artifact_registry() {
     print_step "Creating Artifact Registry repository..."
 
-    if gcloud artifacts repositories describe holdingspulse --location=$REGION --project=$PROJECT_ID &> /dev/null; then
+    if gcloud artifacts repositories describe whytheybuy --location=$REGION --project=$PROJECT_ID &> /dev/null; then
         print_warning "Artifact Registry repository already exists. Skipping."
     else
-        gcloud artifacts repositories create holdingspulse \
+        gcloud artifacts repositories create whytheybuy \
             --repository-format=docker \
             --location=$REGION \
-            --description="HoldingsPulse Docker images" \
+            --description="WhyTheyBuy Docker images" \
             --project=$PROJECT_ID
         echo "Artifact Registry created."
     fi
@@ -124,7 +124,7 @@ create_cloud_sql() {
             --project=$PROJECT_ID
 
         # Create database
-        gcloud sql databases create holdingspulse \
+        gcloud sql databases create whytheybuy \
             --instance=$DB_INSTANCE_NAME \
             --project=$PROJECT_ID
 
@@ -212,7 +212,7 @@ print_summary() {
 
 # Main execution
 main() {
-    echo "HoldingsPulse GCP Setup Script"
+    echo "WhyTheyBuy GCP Setup Script"
     echo "=============================="
     echo ""
 

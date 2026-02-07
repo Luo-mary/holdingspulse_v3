@@ -8,7 +8,7 @@ Usage:
 
 For Cloud Run Jobs:
     gcloud run jobs create migrate-db \
-        --image=gcr.io/PROJECT_ID/holdingspulse-api:latest \
+        --image=gcr.io/PROJECT_ID/whytheybuy-api:latest \
         --command=python \
         --args=scripts/run_migrations.py \
         --region=us-central1 \

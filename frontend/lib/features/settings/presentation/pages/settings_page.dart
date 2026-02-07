@@ -322,13 +322,13 @@ class SettingsPage extends ConsumerWidget {
                         icon: Icons.description_outlined,
                         title: l10n.termsOfService,
                         onTap: () =>
-                            _openUrl('https://holdingspulse.com/terms'),
+                            _openUrl('https://whytheybuy.com/terms'),
                       ),
                       _SettingsItem(
                         icon: Icons.privacy_tip_outlined,
                         title: l10n.privacyPolicy,
                         onTap: () =>
-                            _openUrl('https://holdingspulse.com/privacy'),
+                            _openUrl('https://whytheybuy.com/privacy'),
                       ),
                     ],
                   ),
@@ -604,7 +604,7 @@ class SettingsPage extends ConsumerWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Contact us at support@holdingspulse.com',
+                          'Contact us at support@whytheybuy.com',
                           style:
                               Theme.of(context).textTheme.bodySmall?.copyWith(
                                     color: AppColors.textSecondary,

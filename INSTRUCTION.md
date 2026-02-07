@@ -1,6 +1,6 @@
-# GCP Deployment Guide for HoldingsPulse
+# GCP Deployment Guide for WhyTheyBuy
 
-This guide walks you through deploying the HoldingsPulse application on Google Cloud Platform (GCP).
+This guide walks you through deploying the WhyTheyBuy application on Google Cloud Platform (GCP).
 
 ─                                   
   File:                               
@@ -88,13 +88,13 @@ gcloud config set project YOUR_PROJECT_ID
 
 ```bash
 # Create a new project
-gcloud projects create holdingspulse-prod --name="HoldingsPulse Production"
+gcloud projects create whytheybuy-prod --name="WhyTheyBuy Production"
 
 # Set as default project
-gcloud config set project holdingspulse-prod
+gcloud config set project whytheybuy-prod
 
 # Link to billing account (required for paid services)
-gcloud beta billing projects link holdingspulse-prod \
+gcloud beta billing projects link whytheybuy-prod \
     --billing-account=YOUR_BILLING_ACCOUNT_ID
 ```
 
@@ -102,7 +102,7 @@ gcloud beta billing projects link holdingspulse-prod \
 
 ```bash
 # Set these for the rest of the guide
-export PROJECT_ID=holdingspulse-prod
+export PROJECT_ID=whytheybuy-prod
 export REGION=us-central1
 export ZONE=us-central1-a
 ```
@@ -134,7 +134,7 @@ gcloud services enable \
 
 ```bash
 # Create a PostgreSQL 15 instance
-gcloud sql instances create holdingspulse-db \
+gcloud sql instances create whytheybuy-db \
     --database-version=POSTGRES_15 \
     --tier=db-f1-micro \
     --region=$REGION \
@@ -144,7 +144,7 @@ gcloud sql instances create holdingspulse-db \
     --backup-start-time=03:00
 
 # Wait for instance to be ready (this takes 5-10 minutes)
-gcloud sql instances describe holdingspulse-db
+gcloud sql instances describe whytheybuy-db
 ```
 
 ### Set Database Password
@@ -156,26 +156,26 @@ echo "Save this password securely: $DB_PASSWORD"
 
 # Set the postgres user password
 gcloud sql users set-password postgres \
-    --instance=holdingspulse-db \
+    --instance=whytheybuy-db \
     --password="$DB_PASSWORD"
 ```
 
 ### Create the Database
 
 ```bash
-# Create the holdingspulse database
-gcloud sql databases create holdingspulse \
-    --instance=holdingspulse-db
+# Create the whytheybuy database
+gcloud sql databases create whytheybuy \
+    --instance=whytheybuy-db
 ```
 
 ### Get Connection Information
 
 ```bash
 # Get the instance connection name (you'll need this later)
-gcloud sql instances describe holdingspulse-db \
+gcloud sql instances describe whytheybuy-db \
     --format="value(connectionName)"
 
-# Example output: holdingspulse-prod:us-central1:holdingspulse-db
+# Example output: whytheybuy-prod:us-central1:whytheybuy-db
 ```
 
 ### Run Database Migrations
@@ -188,11 +188,11 @@ curl -o cloud-sql-proxy https://storage.googleapis.com/cloud-sql-connectors/clou
 chmod +x cloud-sql-proxy
 
 # Start the proxy in another terminal
-./cloud-sql-proxy $PROJECT_ID:$REGION:holdingspulse-db
+./cloud-sql-proxy $PROJECT_ID:$REGION:whytheybuy-db
 
 # In your backend directory, run migrations
 cd backend
-export DATABASE_URL="postgresql://postgres:$DB_PASSWORD@localhost:5432/holdingspulse"
+export DATABASE_URL="postgresql://postgres:$DB_PASSWORD@localhost:5432/whytheybuy"
 alembic upgrade head
 ```
 
@@ -204,7 +204,7 @@ alembic upgrade head
 
 ```bash
 # Create a VPC connector for Cloud Run to access Memorystore
-gcloud compute networks vpc-access connectors create holdingspulse-connector \
+gcloud compute networks vpc-access connectors create whytheybuy-connector \
     --region=$REGION \
     --range=10.8.0.0/28
 ```
@@ -213,21 +213,21 @@ gcloud compute networks vpc-access connectors create holdingspulse-connector \
 
 ```bash
 # Create a basic Redis instance (1GB)
-gcloud redis instances create holdingspulse-redis \
+gcloud redis instances create whytheybuy-redis \
     --size=1 \
     --region=$REGION \
     --tier=basic \
     --redis-version=redis_7_0
 
 # Wait for instance to be ready (this takes 5-10 minutes)
-gcloud redis instances describe holdingspulse-redis --region=$REGION
+gcloud redis instances describe whytheybuy-redis --region=$REGION
 ```
 
 ### Get Redis IP Address
 
 ```bash
 # Get the Redis host IP
-REDIS_HOST=$(gcloud redis instances describe holdingspulse-redis \
+REDIS_HOST=$(gcloud redis instances describe whytheybuy-redis \
     --region=$REGION \
     --format="value(host)")
 echo "Redis Host: $REDIS_HOST"
@@ -280,10 +280,10 @@ done
 
 ```bash
 # Create a Docker repository
-gcloud artifacts repositories create holdingspulse \
+gcloud artifacts repositories create whytheybuy \
     --repository-format=docker \
     --location=$REGION \
-    --description="HoldingsPulse Docker images"
+    --description="WhyTheyBuy Docker images"
 
 # Configure Docker to use Artifact Registry
 gcloud auth configure-docker $REGION-docker.pkg.dev
@@ -299,22 +299,22 @@ gcloud auth configure-docker $REGION-docker.pkg.dev
 cd backend
 
 # Build the image
-docker build -t $REGION-docker.pkg.dev/$PROJECT_ID/holdingspulse/api:latest .
+docker build -t $REGION-docker.pkg.dev/$PROJECT_ID/whytheybuy/api:latest .
 
 # Push to Artifact Registry
-docker push $REGION-docker.pkg.dev/$PROJECT_ID/holdingspulse/api:latest
+docker push $REGION-docker.pkg.dev/$PROJECT_ID/whytheybuy/api:latest
 ```
 
 ### Deploy to Cloud Run
 
 ```bash
 # Get Cloud SQL instance connection name
-CLOUD_SQL_CONNECTION=$(gcloud sql instances describe holdingspulse-db \
+CLOUD_SQL_CONNECTION=$(gcloud sql instances describe whytheybuy-db \
     --format="value(connectionName)")
 
 # Deploy the service
-gcloud run deploy holdingspulse-api \
-    --image=$REGION-docker.pkg.dev/$PROJECT_ID/holdingspulse/api:latest \
+gcloud run deploy whytheybuy-api \
+    --image=$REGION-docker.pkg.dev/$PROJECT_ID/whytheybuy/api:latest \
     --region=$REGION \
     --platform=managed \
     --allow-unauthenticated \
@@ -324,14 +324,14 @@ gcloud run deploy holdingspulse-api \
     --max-instances=10 \
     --timeout=300 \
     --concurrency=80 \
-    --vpc-connector=holdingspulse-connector \
+    --vpc-connector=whytheybuy-connector \
     --add-cloudsql-instances=$CLOUD_SQL_CONNECTION \
     --set-env-vars="GCP_PROJECT_ID=$PROJECT_ID" \
     --set-env-vars="GCP_REGION=$REGION" \
     --set-env-vars="USE_CLOUD_SQL_CONNECTOR=true" \
     --set-env-vars="CLOUD_SQL_INSTANCE_CONNECTION_NAME=$CLOUD_SQL_CONNECTION" \
     --set-env-vars="DB_USER=postgres" \
-    --set-env-vars="DB_NAME=holdingspulse" \
+    --set-env-vars="DB_NAME=whytheybuy" \
     --set-env-vars="REDIS_HOST=$REDIS_HOST" \
     --set-env-vars="REDIS_PORT=6379" \
     --set-env-vars="AI_PROVIDER=gemini" \
@@ -346,7 +346,7 @@ gcloud run deploy holdingspulse-api \
 ### Get the API URL
 
 ```bash
-API_URL=$(gcloud run services describe holdingspulse-api \
+API_URL=$(gcloud run services describe whytheybuy-api \
     --region=$REGION \
     --format="value(status.url)")
 echo "API URL: $API_URL"
@@ -360,7 +360,7 @@ curl $API_URL/health
 Once you have your frontend domain, update the CORS configuration:
 
 ```bash
-gcloud run services update holdingspulse-api \
+gcloud run services update whytheybuy-api \
     --region=$REGION \
     --set-env-vars="CORS_ORIGINS=https://yourdomain.com,https://www.yourdomain.com"
 ```
@@ -375,21 +375,21 @@ Celery workers need to run as long-lived processes. We'll use Compute Engine for
 
 ```bash
 # Build and push Celery worker image
-docker build -t $REGION-docker.pkg.dev/$PROJECT_ID/holdingspulse/celery:latest \
+docker build -t $REGION-docker.pkg.dev/$PROJECT_ID/whytheybuy/celery:latest \
     -f Dockerfile.celery .
-docker push $REGION-docker.pkg.dev/$PROJECT_ID/holdingspulse/celery:latest
+docker push $REGION-docker.pkg.dev/$PROJECT_ID/whytheybuy/celery:latest
 
 # Create a VM instance
-gcloud compute instances create-with-container holdingspulse-celery \
+gcloud compute instances create-with-container whytheybuy-celery \
     --zone=$ZONE \
     --machine-type=e2-small \
-    --container-image=$REGION-docker.pkg.dev/$PROJECT_ID/holdingspulse/celery:latest \
+    --container-image=$REGION-docker.pkg.dev/$PROJECT_ID/whytheybuy/celery:latest \
     --container-env="GCP_PROJECT_ID=$PROJECT_ID" \
     --container-env="REDIS_HOST=$REDIS_HOST" \
     --container-env="USE_CLOUD_SQL_CONNECTOR=true" \
     --container-env="CLOUD_SQL_INSTANCE_CONNECTION_NAME=$CLOUD_SQL_CONNECTION" \
     --container-env="DB_USER=postgres" \
-    --container-env="DB_NAME=holdingspulse" \
+    --container-env="DB_NAME=whytheybuy" \
     --scopes=cloud-platform
 ```
 
@@ -397,10 +397,10 @@ gcloud compute instances create-with-container holdingspulse-celery \
 
 ```bash
 # Create a separate VM for Celery Beat
-gcloud compute instances create-with-container holdingspulse-celery-beat \
+gcloud compute instances create-with-container whytheybuy-celery-beat \
     --zone=$ZONE \
     --machine-type=e2-micro \
-    --container-image=$REGION-docker.pkg.dev/$PROJECT_ID/holdingspulse/celery:latest \
+    --container-image=$REGION-docker.pkg.dev/$PROJECT_ID/whytheybuy/celery:latest \
     --container-command="celery" \
     --container-arg="-A" \
     --container-arg="app.worker" \
@@ -411,7 +411,7 @@ gcloud compute instances create-with-container holdingspulse-celery-beat \
     --container-env="USE_CLOUD_SQL_CONNECTOR=true" \
     --container-env="CLOUD_SQL_INSTANCE_CONNECTION_NAME=$CLOUD_SQL_CONNECTION" \
     --container-env="DB_USER=postgres" \
-    --container-env="DB_NAME=holdingspulse" \
+    --container-env="DB_NAME=whytheybuy" \
     --scopes=cloud-platform
 ```
 
@@ -485,36 +485,36 @@ flutter build ios --release \
 
 ```bash
 # Reserve a static IP
-gcloud compute addresses create holdingspulse-ip --global
+gcloud compute addresses create whytheybuy-ip --global
 
 # Get the IP address
-gcloud compute addresses describe holdingspulse-ip --global
+gcloud compute addresses describe whytheybuy-ip --global
 
 # Create SSL certificate (managed by Google)
-gcloud compute ssl-certificates create holdingspulse-cert \
+gcloud compute ssl-certificates create whytheybuy-cert \
     --domains=api.yourdomain.com \
     --global
 
 # Create backend service for Cloud Run
-gcloud compute backend-services create holdingspulse-backend \
+gcloud compute backend-services create whytheybuy-backend \
     --global \
     --load-balancing-scheme=EXTERNAL_MANAGED
 
 # Create URL map
-gcloud compute url-maps create holdingspulse-map \
-    --default-service=holdingspulse-backend
+gcloud compute url-maps create whytheybuy-map \
+    --default-service=whytheybuy-backend
 
 # Create HTTPS proxy
-gcloud compute target-https-proxies create holdingspulse-proxy \
-    --url-map=holdingspulse-map \
-    --ssl-certificates=holdingspulse-cert
+gcloud compute target-https-proxies create whytheybuy-proxy \
+    --url-map=whytheybuy-map \
+    --ssl-certificates=whytheybuy-cert
 
 # Create forwarding rule
-gcloud compute forwarding-rules create holdingspulse-forwarding \
+gcloud compute forwarding-rules create whytheybuy-forwarding \
     --global \
-    --target-https-proxy=holdingspulse-proxy \
+    --target-https-proxy=whytheybuy-proxy \
     --ports=443 \
-    --address=holdingspulse-ip
+    --address=whytheybuy-ip
 ```
 
 ### Update DNS Records
@@ -540,7 +540,7 @@ gcloud builds triggers create github \
     --repo-owner=YOUR_GITHUB_USERNAME \
     --branch-pattern="^main$" \
     --build-config=backend/cloudbuild.yaml \
-    --name=holdingspulse-deploy
+    --name=whytheybuy-deploy
 ```
 
 ### Grant Cloud Build Permissions
@@ -571,12 +571,12 @@ gcloud projects add-iam-policy-binding $PROJECT_ID \
 
 ```bash
 # View logs
-gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=holdingspulse-api" \
+gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=whytheybuy-api" \
     --limit=50
 
 # Create an uptime check
 gcloud monitoring uptime-check-configs create \
-    --display-name="HoldingsPulse API Health" \
+    --display-name="WhyTheyBuy API Health" \
     --protocol=https \
     --host=api.yourdomain.com \
     --path=/health \
@@ -633,7 +633,7 @@ gcloud alpha monitoring channels create \
 gcloud services list --enabled | grep sqladmin
 
 # Verify the connection name
-gcloud sql instances describe holdingspulse-db --format="value(connectionName)"
+gcloud sql instances describe whytheybuy-db --format="value(connectionName)"
 
 # Check Cloud Run service account has Cloud SQL Client role
 gcloud projects get-iam-policy $PROJECT_ID \
@@ -645,11 +645,11 @@ gcloud projects get-iam-policy $PROJECT_ID \
 
 ```bash
 # Verify VPC connector is attached
-gcloud run services describe holdingspulse-api --region=$REGION \
+gcloud run services describe whytheybuy-api --region=$REGION \
     --format="value(spec.template.metadata.annotations['run.googleapis.com/vpc-access-connector'])"
 
 # Check if VPC connector is ready
-gcloud compute networks vpc-access connectors describe holdingspulse-connector \
+gcloud compute networks vpc-access connectors describe whytheybuy-connector \
     --region=$REGION
 ```
 
@@ -670,10 +670,10 @@ gcloud secrets versions access latest --secret=gemini-api-key
 
 ```bash
 # Connect via Cloud SQL Proxy locally
-./cloud-sql-proxy $PROJECT_ID:$REGION:holdingspulse-db &
+./cloud-sql-proxy $PROJECT_ID:$REGION:whytheybuy-db &
 
 # Test connection
-psql "postgresql://postgres:$DB_PASSWORD@localhost:5432/holdingspulse"
+psql "postgresql://postgres:$DB_PASSWORD@localhost:5432/whytheybuy"
 
 # Run migrations manually
 cd backend
@@ -687,10 +687,10 @@ alembic upgrade head
 gcloud logging read "resource.type=cloud_run_revision" --limit=100
 
 # Celery worker logs
-gcloud compute ssh holdingspulse-celery --zone=$ZONE -- docker logs -f $(docker ps -q)
+gcloud compute ssh whytheybuy-celery --zone=$ZONE -- docker logs -f $(docker ps -q)
 
 # Cloud SQL logs
-gcloud sql operations list --instance=holdingspulse-db
+gcloud sql operations list --instance=whytheybuy-db
 ```
 
 ---
@@ -699,26 +699,26 @@ gcloud sql operations list --instance=holdingspulse-db
 
 ```bash
 # Redeploy Cloud Run after code changes
-gcloud run deploy holdingspulse-api \
-    --image=$REGION-docker.pkg.dev/$PROJECT_ID/holdingspulse/api:latest \
+gcloud run deploy whytheybuy-api \
+    --image=$REGION-docker.pkg.dev/$PROJECT_ID/whytheybuy/api:latest \
     --region=$REGION
 
 # Update environment variable
-gcloud run services update holdingspulse-api \
+gcloud run services update whytheybuy-api \
     --region=$REGION \
     --set-env-vars="NEW_VAR=value"
 
 # Scale Cloud Run
-gcloud run services update holdingspulse-api \
+gcloud run services update whytheybuy-api \
     --region=$REGION \
     --min-instances=1 \
     --max-instances=20
 
 # View Cloud Run service
-gcloud run services describe holdingspulse-api --region=$REGION
+gcloud run services describe whytheybuy-api --region=$REGION
 
 # Restart Celery workers
-gcloud compute instances reset holdingspulse-celery --zone=$ZONE
+gcloud compute instances reset whytheybuy-celery --zone=$ZONE
 ```
 
 ---

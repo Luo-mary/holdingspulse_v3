@@ -129,7 +129,7 @@ async def ingest_ark_fund(db, investor: Investor):
     logger.info(f"Fetching {fund_code} holdings from {url}")
     
     headers = {
-        "User-Agent": "Mozilla/5.0 (compatible; HoldingsPulse/1.0)",
+        "User-Agent": "Mozilla/5.0 (compatible; WhyTheyBuy/1.0)",
     }
     async with httpx.AsyncClient(follow_redirects=True, headers=headers) as client:
         response = await client.get(url, timeout=60.0)
@@ -296,7 +296,7 @@ async def ingest_ark_trades(db):
         return
 
     headers = {
-        "User-Agent": "Mozilla/5.0 (compatible; HoldingsPulse/1.0)",
+        "User-Agent": "Mozilla/5.0 (compatible; WhyTheyBuy/1.0)",
     }
 
     trades_added = 0
@@ -483,7 +483,7 @@ async def check_investor_13f(db, investor: Investor):
     url = f"https://data.sec.gov/submissions/CIK{cik}.json"
 
     async with httpx.AsyncClient(follow_redirects=True) as client:
-        client.headers["User-Agent"] = "HoldingsPulse holdings@example.com"
+        client.headers["User-Agent"] = "WhyTheyBuy holdings@example.com"
         response = await client.get(url, timeout=30.0)
         response.raise_for_status()
         data = response.json()
@@ -551,7 +551,7 @@ async def ingest_13f_filing(
     filing_date: date,
 ):
     """Ingest a 13F filing."""
-    headers = {"User-Agent": "HoldingsPulse holdings@example.com"}
+    headers = {"User-Agent": "WhyTheyBuy holdings@example.com"}
 
     # Discover the correct XML info table URL from the filing index
     index_url = f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/index.json"

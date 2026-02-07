@@ -8,7 +8,7 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: holdingspulse
+      POSTGRES_DB: whytheybuy
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
@@ -40,7 +40,7 @@ services:
     environment:
       - PORT=8080
       - DEBUG=false
-      - DATABASE_URL=postgresql://postgres:postgres@db:5432/holdingspulse
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/whytheybuy
       - REDIS_URL=redis://redis:6379/0
       - JWT_SECRET_KEY=dev-secret-key-change-in-production
       - AI_PROVIDER=gemini
@@ -62,7 +62,7 @@ services:
       context: .
       dockerfile: Dockerfile.celery
     environment:
-      - DATABASE_URL=postgresql://postgres:postgres@db:5432/holdingspulse
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/whytheybuy
       - REDIS_URL=redis://redis:6379/0
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
     depends_on:
@@ -76,7 +76,7 @@ services:
       context: .
       dockerfile: Dockerfile.celery
     environment:
-      - DATABASE_URL=postgresql://postgres:postgres@db:5432/holdingspulse
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/whytheybuy
       - REDIS_URL=redis://redis:6379/0
     depends_on:
       db:

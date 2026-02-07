@@ -105,7 +105,7 @@ open http://localhost:8000/docs
 
 ```
 Host: localhost:5432
-Database: holdingspulse
+Database: whytheybuy
 Username: postgres
 Password: postgres
 ```
@@ -434,7 +434,7 @@ curl -X GET "http://localhost:8000/api/investors/{investor_id}/holdings" \
 
 ```bash
 # Database
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/holdingspulse
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/whytheybuy
 REDIS_URL=redis://localhost:6379/0
 
 # Authentication
@@ -499,7 +499,7 @@ source venv/bin/activate  # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 
 # Setup database
-createdb holdingspulse
+createdb whytheybuy
 alembic upgrade head
 
 # Seed data

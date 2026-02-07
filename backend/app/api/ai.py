@@ -568,7 +568,7 @@ async def get_compliance_info():
             "Confidence levels are never 'high' - we operate with inherent uncertainty",
         ],
         "disclaimer": (
-            "HoldingsPulse provides financial information for informational purposes only. "
+            "WhyTheyBuy provides financial information for informational purposes only. "
             "Content does not constitute investment advice. Please consult a qualified "
             "financial advisor before making investment decisions."
         ),
@@ -1393,11 +1393,11 @@ async def get_gemini_capabilities():
     Describe Gemini 3 capabilities available in this API.
 
     For Hackathon judges: This endpoint documents the Gemini 3 features
-    integrated into HoldingsPulse.
+    integrated into WhyTheyBuy.
     """
     return {
         "hackathon": "Gemini 3 Global Hackathon 2026",
-        "project": "HoldingsPulse - AI-Powered Institutional Holdings Tracker",
+        "project": "WhyTheyBuy - AI-Powered Institutional Holdings Tracker",
         "gemini_integration": {
             "model": "gemini-2.0-flash",
             "features_used": [
@@ -1445,7 +1445,7 @@ async def get_gemini_capabilities():
             "Forbidden phrase validation",
         ],
         "unique_value": (
-            "HoldingsPulse uses Gemini 3 to democratize access to institutional "
+            "WhyTheyBuy uses Gemini 3 to democratize access to institutional "
             "holdings analysis while maintaining strict compliance with financial "
             "regulations. The multimodal features enable analysis of visual financial "
             "data that was previously only accessible to professional analysts."

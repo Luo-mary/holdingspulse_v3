@@ -32,7 +32,7 @@ async def main():
     from sqlalchemy import create_engine
     import os
     
-    db_url = os.environ.get("DATABASE_URL", "postgresql://postgres:postgres@localhost/holdingspulse")
+    db_url = os.environ.get("DATABASE_URL", "postgresql://postgres:postgres@localhost/whytheybuy")
     # Convert async URL to sync
     db_url_sync = db_url.replace("postgresql+asyncpg://", "postgresql://")
     

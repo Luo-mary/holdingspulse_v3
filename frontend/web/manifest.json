@@ -1,6 +1,6 @@
 {
-    "name": "holdings_pulse",
-    "short_name": "holdings_pulse",
+    "name": "WhyTheyBuy",
+    "short_name": "WhyTheyBuy",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

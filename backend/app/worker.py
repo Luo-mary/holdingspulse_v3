@@ -9,7 +9,7 @@ redis_url = settings.get_redis_url()
 
 # Create Celery app
 celery_app = Celery(
-    "holdingspulse",
+    "whytheybuy",
     broker=redis_url,
     backend=redis_url,
     include=[

@@ -288,7 +288,7 @@ class SEC13FAdapter(DisclosureAdapter):
         url = f"https://data.sec.gov/submissions/CIK{cik.zfill(10)}.json"
         
         headers = {
-            "User-Agent": "HoldingsPulse info@holdingspulse.com",
+            "User-Agent": "WhyTheyBuy info@whytheybuy.com",
             "Accept-Encoding": "gzip, deflate",
         }
         

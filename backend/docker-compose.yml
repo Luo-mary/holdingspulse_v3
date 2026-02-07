@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: holdingspulse
+      POSTGRES_DB: whytheybuy
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
@@ -36,7 +36,7 @@ services:
     env_file:
       - .env
     environment:
-      - DATABASE_URL=postgresql://postgres:postgres@db:5432/holdingspulse
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/whytheybuy
       - REDIS_URL=redis://redis:6379/0
     depends_on:
       db:
@@ -54,7 +54,7 @@ services:
     env_file:
       - .env
     environment:
-      - DATABASE_URL=postgresql://postgres:postgres@db:5432/holdingspulse
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/whytheybuy
       - REDIS_URL=redis://redis:6379/0
     depends_on:
       db:
@@ -72,7 +72,7 @@ services:
     env_file:
       - .env
     environment:
-      - DATABASE_URL=postgresql://postgres:postgres@db:5432/holdingspulse
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/whytheybuy
       - REDIS_URL=redis://redis:6379/0
     depends_on:
       db:

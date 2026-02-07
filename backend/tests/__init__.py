@@ -1,1 +1,1 @@
-"""Tests for HoldingsPulse backend."""
+"""Tests for WhyTheyBuy backend."""

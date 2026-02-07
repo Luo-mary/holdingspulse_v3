@@ -166,7 +166,7 @@ async def get_investor_types():
     return {
         "types": get_investor_type_info(),
         "description": (
-            "HoldingsPulse supports monitoring ANY notable investor or institution "
+            "WhyTheyBuy supports monitoring ANY notable investor or institution "
             "with public disclosure mechanisms. This includes but is not limited to "
             "ETF managers, hedge funds, pension funds, and individual investors."
         ),

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-HoldingsPulse is a cross-platform Flutter app (Web + iOS + Android) that tracks and summarizes portfolio/holdings changes of notable investors and institutions. It uses a FastAPI backend with PostgreSQL, Redis, and Celery for background tasks.
+WhyTheyBuy is a cross-platform Flutter app (Web + iOS + Android) that tracks and summarizes portfolio/holdings changes of notable investors and institutions. It uses a FastAPI backend with PostgreSQL, Redis, and Celery for background tasks.
 
 ## Common Commands
 
@@ -21,7 +21,7 @@ source venv/bin/activate
 pip install -r requirements.txt
 
 # Database setup (requires PostgreSQL running)
-createdb holdingspulse
+createdb whytheybuy
 alembic upgrade head
 
 # Seed initial data

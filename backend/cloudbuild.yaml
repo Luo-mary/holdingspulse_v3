@@ -1,8 +1,8 @@
-# Cloud Build configuration for HoldingsPulse Backend
+# Cloud Build configuration for WhyTheyBuy Backend
 # This file defines the CI/CD pipeline for building and deploying to Cloud Run
 
 substitutions:
-  _SERVICE_NAME: holdingspulse-api
+  _SERVICE_NAME: whytheybuy-api
   _REGION: us-central1
   _CLOUD_SQL_INSTANCE: ""  # Set to your Cloud SQL instance connection name
 

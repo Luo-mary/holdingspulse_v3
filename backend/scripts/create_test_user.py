@@ -1,5 +1,5 @@
 """
-Create test user for HoldingsPulse.
+Create test user for WhyTheyBuy.
 
 Usage:
     python -m scripts.create_test_user

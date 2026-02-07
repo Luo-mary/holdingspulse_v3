@@ -192,7 +192,7 @@ class PricingResponse(BaseModel):
         default="Understand investor disclosures with depth and clarity"
     )
     disclaimer: str = Field(
-        default="HoldingsPulse helps you understand public disclosures. "
+        default="WhyTheyBuy helps you understand public disclosures. "
         "It does not provide investment advice or predict performance."
     )
 
@@ -469,7 +469,7 @@ def get_all_pricing() -> PricingResponse:
             "Know exactly what's disclosed, what's unknown, and what limitations exist."
         ),
         disclaimer=(
-            "HoldingsPulse helps you understand public disclosures. "
+            "WhyTheyBuy helps you understand public disclosures. "
             "It does not provide investment advice, predict performance, "
             "or promise better trading outcomes. "
             "Higher tiers provide deeper analysis of limitations, not trading advantages."

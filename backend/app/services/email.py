@@ -41,8 +41,8 @@ LEGAL_DISCLAIMER_HTML = """
         Please consult a qualified financial advisor before making any investment decisions.
     </div>
     <p style="font-size: 11px; color: #6b7280; text-align: center; margin: 0;">
-        © {year} HoldingsPulse. All rights reserved.<br>
-        HoldingsPulse is a financial information service, not a registered investment advisor.
+        © {year} WhyTheyBuy. All rights reserved.<br>
+        WhyTheyBuy is a financial information service, not a registered investment advisor.
     </p>
 </div>
 """
@@ -62,8 +62,8 @@ the actual reasoning behind investor decisions. All interpretations are hypothet
 Past holdings changes do not indicate future actions. Please consult a qualified 
 financial advisor before making any investment decisions.
 
-© {year} HoldingsPulse. All rights reserved.
-HoldingsPulse is a financial information service, not a registered investment advisor.
+© {year} WhyTheyBuy. All rights reserved.
+WhyTheyBuy is a financial information service, not a registered investment advisor.
 """
 
 
@@ -104,7 +104,7 @@ async def send_email(
     try:
         logger.info(f"Attempting to send email from {settings.from_email} to {to_email}")
         message = Mail(
-            from_email=Email(settings.from_email, "HoldingsPulse"),
+            from_email=Email(settings.from_email, "WhyTheyBuy"),
             to_emails=To(to_email),
             subject=subject,
             html_content=html_content,
@@ -158,7 +158,7 @@ async def send_verification_email(email: str, user_id: str) -> bool:
     <body>
         <div class="container">
             <div class="header">
-                <h1>Welcome to HoldingsPulse</h1>
+                <h1>Welcome to WhyTheyBuy</h1>
             </div>
             <div class="content">
                 <p>Thanks for signing up! Please verify your email address to get started.</p>
@@ -170,7 +170,7 @@ async def send_verification_email(email: str, user_id: str) -> bool:
                 <p>This link will expire in 24 hours.</p>
             </div>
             <div class="footer">
-                <p>HoldingsPulse - Financial Information & Analytics</p>
+                <p>WhyTheyBuy - Financial Information & Analytics</p>
                 <p>If you didn't create an account, you can safely ignore this email.</p>
             </div>
         </div>
@@ -180,7 +180,7 @@ async def send_verification_email(email: str, user_id: str) -> bool:
     
     return await send_email(
         to_email=email,
-        subject="Verify your HoldingsPulse email",
+        subject="Verify your WhyTheyBuy email",
         html_content=html_content,
         include_disclaimer=False,  # Verification emails don't need full disclaimer
     )
@@ -218,7 +218,7 @@ async def send_password_reset_email(email: str, token: str) -> bool:
                 <p>This link will expire in 1 hour.</p>
             </div>
             <div class="footer">
-                <p>HoldingsPulse - Financial Information & Analytics</p>
+                <p>WhyTheyBuy - Financial Information & Analytics</p>
                 <p>If you didn't request this reset, you can safely ignore this email.</p>
             </div>
         </div>
@@ -228,7 +228,7 @@ async def send_password_reset_email(email: str, token: str) -> bool:
     
     return await send_email(
         to_email=email,
-        subject="Reset your HoldingsPulse password",
+        subject="Reset your WhyTheyBuy password",
         html_content=html_content,
         include_disclaimer=False,  # Password reset doesn't need full disclaimer
     )
@@ -353,7 +353,7 @@ async def send_holdings_change_alert(
                 </p>
             </div>
             <div class="footer">
-                <p>HoldingsPulse - Financial Information & Analytics</p>
+                <p>WhyTheyBuy - Financial Information & Analytics</p>
                 <p><a href="{settings.app_url}/settings">Manage notification preferences</a></p>
             </div>
         </div>
@@ -436,7 +436,7 @@ async def send_weekly_digest(
                 </p>
             </div>
             <div class="footer">
-                <p>HoldingsPulse - Financial Information & Analytics</p>
+                <p>WhyTheyBuy - Financial Information & Analytics</p>
                 <p><a href="{settings.app_url}/settings">Manage notification preferences</a></p>
             </div>
         </div>
@@ -446,7 +446,7 @@ async def send_weekly_digest(
     
     return await send_email(
         to_email=to_email,
-        subject=f"📰 HoldingsPulse Weekly Digest - {digest_data.get('week_label', 'This Week')}",
+        subject=f"📰 WhyTheyBuy Weekly Digest - {digest_data.get('week_label', 'This Week')}",
         html_content=html_content,
         include_disclaimer=True,  # Always include legal disclaimer
     )

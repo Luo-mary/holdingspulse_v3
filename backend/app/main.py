@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan events."""
-    logger.info("Starting HoldingsPulse API...")
+    logger.info("Starting WhyTheyBuy API...")
     # Startup
     if settings.debug:
         # Only auto-create tables in development
@@ -31,12 +31,12 @@ async def lifespan(app: FastAPI):
         logger.info("Development mode: tables auto-created")
     yield
     # Shutdown
-    logger.info("Shutting down HoldingsPulse API...")
+    logger.info("Shutting down WhyTheyBuy API...")
     await engine.dispose()
 
 
 app = FastAPI(
-    title="HoldingsPulse API",
+    title="WhyTheyBuy API",
     description="Track and summarize portfolio/holdings changes of well-known investors",
     version="1.0.0",
     lifespan=lifespan,

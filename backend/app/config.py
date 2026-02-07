@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
     # App
-    app_name: str = "HoldingsPulse"
+    app_name: str = "WhyTheyBuy"
     app_url: str = "http://localhost:3000"
     api_url: str = "http://localhost:8000"
     debug: bool = False
@@ -42,10 +42,10 @@ class Settings(BaseSettings):
     cloud_sql_instance_connection_name: Optional[str] = None  # project:region:instance
 
     # Database
-    database_url: str = "postgresql://postgres:postgres@localhost:5432/holdingspulse"
+    database_url: str = "postgresql://postgres:postgres@localhost:5432/whytheybuy"
     db_user: Optional[str] = None
     db_pass: Optional[str] = None
-    db_name: str = "holdingspulse"
+    db_name: str = "whytheybuy"
 
     # Redis
     redis_url: str = "redis://localhost:6379/0"
@@ -77,7 +77,7 @@ class Settings(BaseSettings):
 
     # SendGrid
     sendgrid_api_key: Optional[str] = None
-    from_email: str = "noreply@holdingspulse.com"
+    from_email: str = "noreply@whytheybuy.com"
 
     # Rate Limits
     rate_limit_requests_per_minute: int = 60

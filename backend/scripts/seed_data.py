@@ -1,5 +1,5 @@
 """
-Seed script for HoldingsPulse database.
+Seed script for WhyTheyBuy database.
 
 This script populates the database with diverse example investors demonstrating
 the generic investor framework - NOT limited to ARK or 13F filers.
@@ -587,13 +587,13 @@ async def seed_holdings():
     
     async with AsyncSessionLocal() as session:
         # Get or create seed user for AI reports
-        result = await session.execute(select(User).where(User.email == "seed@holdingspulse.dev"))
+        result = await session.execute(select(User).where(User.email == "seed@whytheybuy.dev"))
         user = result.scalars().first()
         
         if not user:
             from app.services.auth import hash_password
             user = User(
-                email="seed@holdingspulse.dev",
+                email="seed@whytheybuy.dev",
                 hashed_password=hash_password("seed123"),
                 name="Seed Data Generator",
                 is_active=True,
@@ -986,7 +986,7 @@ async def seed_holdings():
 
 async def main():
     """Main entry point."""
-    print("🌱 Seeding HoldingsPulse database with diverse investor examples...\n")
+    print("🌱 Seeding WhyTheyBuy database with diverse investor examples...\n")
     await seed_investors()
     print("\n📊 Creating sample holdings data...\n")
     await seed_holdings()
