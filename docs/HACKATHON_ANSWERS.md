@@ -102,6 +102,17 @@ At the AI layer, we implement a sequential multi-agent prompting workflow (six r
 - Multi-image comparison for portfolio before/after analysis
 - Enhanced reasoning for holdings change analysis
 
+### Architecture
+
+We built a **pluggable adapter framework** that normalizes data from multiple disclosure sources:
+
+- **ETF Holdings** — Daily CSV from ARK
+- **SEC 13F Filings** — Quarterly via EDGAR
+- **N-PORT Filings** — Mutual funds
+- **Custom Adapters** — Extensible for new sources
+
+**Data Flow:** `Ingestion → Diff Engine → AI Summary Generation → Notification Engine`  
+
 ---
 
 Below we summarize key engineering and research-oriented challenges, framed as constraints, trade-offs, and reliability considerations.
