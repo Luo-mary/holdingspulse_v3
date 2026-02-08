@@ -102,27 +102,27 @@ Below we summarize key engineering and research-oriented challenges, framed as c
 
 ## Challenges we ran into
 
-### 1. Guardrail-bounded AI Design
+### Guardrail-bounded AI Design
 Financial regulations require extreme care. We had to engineer prompts that strictly adhere to compliance rules while maintaining utility:
 -   **Forbidden Phrase Detection**: Automatically rejecting advisory phrases and ensuring mandatory disclaimers.
 -   **Hypothetical Framing**: Enforcing language like "may" or "could" instead of definitive predictions.
 -   **Confidence Capping**: Never claiming "high" confidence to avoid misleading users.
 -   **Mandatory Unknown Declarations**: Explicitly stating when information is unavailable rather than hallucinating.
 
-### 2. Fine-Tuning Reasoning Quality
+### Fine-Tuning Reasoning Quality
 Gemini 3's reasoning capability is solid, but achieving consistent, high-quality institutional analysis required significant effort:
 -   **Hallucination Reduction**: Using multi-agent cross-checks to validate findings against cited evidence.
 -   **Structured Output**: Constraining responses to the 6-PILLAR Framework for consistency.
 -   **Traceability**: Ensuring every claim is backed by clear, referenceable evidence from filings or charts.
 -   **Balancing Detail**: Tuning the model to provide depth without overwhelming the user.
 
-### 3. Multi-Source Data Normalization
+### Multi-Source Data Normalization
 Integrating diverse financial data sources into a unified schema was a major engineering hurdle:
 -   **Format Variety**: Handling everything from daily CSVs (ARK) to quarterly XML filings (SEC 13F).
 -   **Frequency Mismatch**: Reconciling real-time logic with 45-day reporting delays.
 -   **Entity Resolution**: Solving CUSIP-to-ticker mapping challenges across different reporting standards.
 
-### 4. GCP Deployment Complexity
+### GCP Deployment Complexity
 Deploying a secure, scalable fintech app involved navigating complex cloud infrastructure:
 -   **Secure Connections**: Managing Cloud SQL Connector vs direct connection modes.
 -   **Secret Management**: Deeply integrating Secret Manager with local env var fallbacks.
