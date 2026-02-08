@@ -1,6 +1,6 @@
 # WhyTheyBuy — Demo Video Script (English)
 
-## 60-Second Version (fast pitch)
+## 180-Second Version (fast pitch)
 
 ### first 30 seconds
 Hi everyone, we are the team to build WhyTheyBuy, consisting of 3 data scientists and engineers who are motivated to contribute to AI application community. 
