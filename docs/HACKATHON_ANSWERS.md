@@ -89,6 +89,10 @@ At the AI layer, we implement a sequential multi-agent prompting workflow (six r
 -   Multi-image comparison for portfolio before/after analysis
 -   Enhanced reasoning for holdings change analysis
 
+
+![AI Reasoning Design](https://drive.google.com/uc?export=view&id=1yubzD-psqR5YHP1lu2tA4LFfhH8aH9Uj)
+
+
 ---
 
 Below we summarize key engineering and research-oriented challenges, framed as constraints, trade-offs, and reliability considerations.
