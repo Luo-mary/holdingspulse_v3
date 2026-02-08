@@ -22,7 +22,7 @@ It leverages **Google Gemini 3** for advanced reasoning, multimodal understandin
 
 ### Key Capabilities
 
--   **Reasoning-first, not chat-first**:
+-   **Provide reasoning, not investment advice**:
    Focuses on post-hoc explanations instead of predictions, signals, or investment advice.
 
 -   **Multimodal evidence selection & distillation**:
@@ -93,9 +93,7 @@ At the AI layer, we implement a sequential multi-agent prompting workflow (six r
 -   Enhanced reasoning for holdings change analysis
 
 
-![AI Reasoning Design](https://drive.google.com/uc?export=view&id=1yubzD-psqR5YHP1lu2tA4LFfhH8aH9Uj)
-
-
+[<img src="https://drive.google.com/uc?export=view&id=1yubzD-psqR5YHP1lu2tA4LFfhH8aH9Uj" width="360" height="540">](https://drive.google.com/uc?export=view&id=1yubzD-psqR5YHP1lu2tA4LFfhH8aH9Uj)
 ---
 
 Below we summarize key engineering and research-oriented challenges, framed as constraints, trade-offs, and reliability considerations.
@@ -170,6 +168,10 @@ Together, these lessons reinforced our original motivation: narrowing the gap be
 ---
 
 ## What's next for WhyTheyBuy
+### Vision
+Our vision is to explore whether institutional-grade investment reasoning, traditionally associated with large teams, expensive infrastructure, and opaque expertise, can be decomposed into strict, sequential analytical workflows and approximated through multi-agent AI reasoning.
+
+If successful, this suggests that professional investment reasoning is not inherently exclusive or mysterious, but structured, reproducible, and potentially scalable, without relying on private or inside information.
 
 ### Near-Term (Months 1-3)
 - Expanded investor coverage (100+ institutions)
