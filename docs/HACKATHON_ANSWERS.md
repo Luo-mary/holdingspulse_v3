@@ -24,7 +24,7 @@ WhyTheyBuy is a reasoning-first application that explains **why** portfolio posi
     Focuses on post-hoc explanations instead of predictions, signals, or investment advice.
 
 2.  **Multimodal evidence selection & distillation**
-    Filters and constrains reasoning to relevant public evidence to reduce noise and hallucinations. Designed to incorporate multiple data modalities when available, such as earnings-call snippets, slides, or charts, to enrich contextual explanations. Uses Gemini 3's vision capabilities to analyze uploaded financial charts, SEC filings, and documents — extracting insights from visual data.
+    Filters and constrains reasoning to relevant public evidence to reduce noise and hallucinations. Designed to incorporate multiple data modalities when available, such as earnings-call snippets, slides, or charts, to enrich contextual explanations. Uses Gemini 3's vision capabilities to analyze uploaded financial charts, SEC filings, and documents, extracting insights from visual data.
 
 3.  **Research-informed design**
     Adopts a role-based, multi-agent reasoning structure inspired by recent top-tier academic work (MIT & UCLA, "TradingAgents: Multi-Agents LLM Financial Trading Framework", arXiv:2412.20138), adapted for explanation and education rather than trading execution.
@@ -56,7 +56,7 @@ The reasoning follows a constrained, role-based workflow:
     Analyzes sector performance, peer behavior, and macro conditions, referencing both fundamentals and news sentiment rather than treating them in isolation.
 
 -   **Technical Observation (Non-Predictive)**
-    Examines price action, volume, and technical indicators strictly as observational signals, explicitly linked back to fundamentals and news context—never as forward-looking advice.
+    Examines price action, volume, and technical indicators strictly as observational signals, explicitly linked back to fundamentals and news context, never as forward-looking advice.
 
 -   **Bull vs. Bear Synthesis**
     Presents balanced arguments on both sides, where each point must trace back to specific findings from prior steps, avoiding one-sided narratives.
@@ -64,9 +64,9 @@ The reasoning follows a constrained, role-based workflow:
 -   **Risk Assessment (Descriptive, Not Prescriptive)**
     Concludes with a synthesized risk view that aggregates concerns across all perspectives, clearly stating uncertainty and avoiding any recommendation or action guidance.
 
-This layered structure allows users to see **how explanations are formed**, not just the final conclusion—turning portfolio changes into an interpretable learning experience rather than a trading signal.
+This layered structure allows users to see **how explanations are formed**, not just the final conclusion, turning portfolio changes into an interpretable learning experience rather than a trading signal.
 
-The goal is not to guide actions, but to make complex investment decisions interpretable—shifting users from reaction to understanding.
+The goal is not to guide actions, but to make complex investment decisions interpretable, shifting users from reaction to understanding.
 
 ---
 
@@ -81,10 +81,10 @@ The goal is not to guide actions, but to make complex investment decisions inter
 | **Database** | PostgreSQL 15+ • Redis 7+ (Cache/Queue) • Celery (Tasks) |
 | **AI Core** | Gemini 3 API (primary) • GCP • Google SDK |
 
-At the AI layer, we implement a sequential multi-agent prompting workflow (six role-based perspectives) to enforce structure, cross-reference consistency, and compliance constraints.
+At the AI layer, we implement a sequential multi-agent prompting workflow (six role-based perspectives) to enforce structure, cross-reference consistency, and safety-aware reasoning constraints.
 
 **Gemini 3 Capabilities Used:**
--   Structured text generation for compliance-aware summaries
+-   Structured text generation for constraint-aware, uncertainty-bounded summaries
 -   Multimodal vision for chart/document analysis
 -   Multi-image comparison for portfolio before/after analysis
 -   Enhanced reasoning for holdings change analysis
@@ -99,7 +99,7 @@ Below we summarize key engineering and research-oriented challenges, framed as c
 
 ## Challenges we ran into
 
-### 1. Compliance-First AI Design
+### 1. Guardrail-bounded AI Design
 Financial regulations require extreme care. We had to engineer prompts that strictly adhere to compliance rules while maintaining utility:
 -   **Forbidden Phrase Detection**: Automatically rejecting advisory phrases and ensuring mandatory disclaimers.
 -   **Hypothetical Framing**: Enforcing language like "may" or "could" instead of definitive predictions.
@@ -136,31 +136,34 @@ Beyond technical execution, we focused on product value: reducing the time-to-un
 
 ### Key Achievements
 
-1.  **Institutional-Grade Analysis, Democratized** — By leveraging Gemini 3's advanced reasoning capabilities, we replicate the analytical workflows used by top-tier investment agencies and research firms. What traditionally requires teams of analysts, expensive data terminals, and days of research can now be generated in seconds. This dramatically **reduces analysis time and complexity** while providing valuable, evidence-based insights that serve as a credible reference for individual investors and smaller institutions alike.
+1.  **Institutional-Grade Analysis, Democratized**: By leveraging Gemini 3's advanced reasoning capabilities, we replicate the analytical workflows used by top-tier investment agencies and research firms. What traditionally required teams of analysts, expensive data terminals, and days of research can now be generated in seconds. This dramatically **reduces analysis time and complexity** while providing valuable, evidence-based insights that serve as a credible reference for individual investors and smaller institutions alike.
 
-2.  **Full Gemini 3 Multimodal Integration** — We leverage text generation, vision analysis, multi-image comparison, AND enhanced reasoning — demonstrating the full breadth of Gemini 3's capabilities in a production fintech application.
+2.  **Full Gemini 3 Multimodal Integration**: We leverage text generation, vision analysis, multi-image comparison, AND enhanced reasoning, demonstrating the full breadth of Gemini 3's capabilities in a production fintech application.
 
-3.  **6-Pillar Institutional Reasoning Framework** — Our AI analyzes investments like a professional analyst, covering fundamentals, news & sentiment, market context, technical observation, bull vs. bear synthesis, and risk assessment — mirroring the structured approach used by institutional research teams.
+3.  **6-Pillar Institutional Reasoning Framework**: Our AI analyzes investments like a professional analyst, covering fundamentals, news & sentiment, market context, technical observation, bull vs. bear synthesis, and risk assessment, mirroring the structured approach used by institutional research teams.
 
-4.  **Generic Investor Framework** — Our system supports ANY investor type (ETFs, hedge funds, family offices, pension funds, individuals) through a pluggable adapter architecture, making it scalable across diverse disclosure sources.
+4.  **Generic Investor Framework**: Our system supports ANY investor type (ETFs, hedge funds, family offices, pension funds, individuals) through a pluggable adapter architecture, making it scalable across diverse disclosure sources.
 
-5.  **Cross-Platform Excellence** — One Flutter codebase powers Web, iOS, and Android with a consistent, premium experience, ensuring accessibility across all devices.
+5.  **Cross-Platform Excellence**: One Flutter codebase powers Web, iOS, and Android with a consistent, premium experience, ensuring accessibility across all devices.
 
 ---
 
 ## What we learned
 
-1.  **Simulating Top-Tier Investment Agencies with Gemini 3** — We are building a multi-agent AI investment research system to test whether institutional-grade investment reasoning can be replicated through a strict, sequential analytical workflow. If successful, this proves that professional investment reasoning is structured, reproducible, and scalable—not opaque or exclusive.
+1. **Professional reasoning is more structured than we assumed**  
+Through this project, we learned that institutional-grade investment reasoning is not driven by expensive systems or opaque intuition alone, but by repeatable analytical steps. When these steps are made explicit and sequential, large language models can approximate parts of professional reasoning in a reproducible and inspectable way, without relying on private or inside information.
 
-2.  **Compliance drives innovation** — Constraints around financial advice forced us to build a more transparent, evidence-based AI system than we originally planned.
+2.  **Constraint-bounded innovation**: Constraints around financial advice forced us to build a more transparent, evidence-based AI system than we originally planned.
 
-3.  **Gemini 3's vision capabilities are game-changing** — Being able to analyze SEC filing screenshots and financial charts opens entirely new use cases in fintech.
+3.  **Gemini 3's vision capabilities are game-changing**: Being able to analyze SEC filing screenshots and financial charts opens entirely new use cases in fintech.
 
-4.  **Transparency builds trust** — Users appreciate knowing *why* data might be limited rather than receiving overconfident predictions.
+4.  **Transparency builds trust**: Users appreciate knowing *why* data might be limited rather than receiving overconfident predictions.
 
-5.  **Multi-modal AI requires careful orchestration** — Combining text, vision, and reasoning capabilities in a single user flow requires thoughtful architecture.
+5.  **Multi-modal AI requires careful orchestration**: Combining text, vision, and reasoning capabilities in a single user flow requires thoughtful architecture.
 
-6.  **The 6-pillar framework is universally applicable** — Breaking down investment analysis into structured dimensions makes AI outputs more understandable and verifiable.
+6.  **The 6-pillar framework is universally applicable**: Breaking down investment analysis into structured dimensions makes AI outputs more understandable and verifiable.
+
+Together, these lessons reinforced our original motivation: narrowing the gap between visibility and understanding requires not more information, but better-structured reasoning.
 
 ---
 
@@ -180,4 +183,4 @@ Beyond technical execution, we focused on product value: reducing the time-to-un
 
 ---
 
-*WhyTheyBuy: Transparently understand investor behavior — don't blindly copy trades.*
+*WhyTheyBuy: Transparently understand investor behavior, don't blindly copy trades.*
