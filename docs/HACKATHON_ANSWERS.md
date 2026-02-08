@@ -16,52 +16,55 @@ This gap between visibility and comprehension motivates our project. WhyTheyBuy 
 
 ## What it does
 
-WhyTheyBuy is a reasoning-first application that explains **why** portfolio positions may have changed, rather than predicting what to buy or sell. It leverages **Google Gemini 3** for advanced reasoning, multimodal understanding, and low-latency inference within a constrained explanation workflow. It works by transforming observed portfolio changes into a structured reasoning workflow, grounded in public information and constrained by explicit explanation rules.
+WhyTheyBuy is a reasoning-first application that explains **why** portfolio positions may have changed, rather than predicting what to buy or sell.
 
-**Key Capabilities:**
+It leverages **Google Gemini 3** for advanced reasoning, multimodal understanding, and low-latency inference within a constrained explanation workflow. Observed portfolio changes are transformed into a structured reasoning process grounded entirely in public information and explicit explanation rules.
 
-1.  **Reasoning-first, not chat-first**
-    Focuses on post-hoc explanations instead of predictions, signals, or investment advice.
+### Key Capabilities
 
-2.  **Multimodal evidence selection & distillation**
-    Filters and constrains reasoning to relevant public evidence to reduce noise and hallucinations. Designed to incorporate multiple data modalities when available, such as earnings-call snippets, slides, or charts, to enrich contextual explanations. Uses Gemini 3's vision capabilities to analyze uploaded financial charts, SEC filings, and documents, extracting insights from visual data.
+-   **Reasoning-first, not chat-first**:
+   Focuses on post-hoc explanations instead of predictions, signals, or investment advice.
 
-3.  **Research-informed design**
-    Adopts a role-based, multi-agent reasoning structure inspired by recent top-tier academic work (MIT & UCLA, "TradingAgents: Multi-Agents LLM Financial Trading Framework", arXiv:2412.20138), adapted for explanation and education rather than trading execution.
+-   **Multimodal evidence selection & distillation**:
+   Filters and constrains reasoning to relevant public evidence to reduce noise and hallucinations. When available, incorporates multiple data modalities, such as earnings-call snippets, slides, charts, and documents, using Gemini 3’s vision capabilities to enrich contextual explanations.
+
+-   **Research-informed design**:
+   Adopts a role-based, multi-agent reasoning structure inspired by recent top-tier academic work (MIT & UCLA, "TradingAgents: Multi-Agents LLM Financial Trading Framework", arXiv:2412.20138), adapted for explanation and education rather than trading execution.
+
 
 **WhyTheyBuy** is a cross-platform app (Web + iOS + Android) that:
 
-### 1. Tracks Holdings Changes
+### Tracks Holdings Changes
 Monitors and summarizes portfolio changes of famous investors like Warren Buffett, Cathie Wood (ARK), Renaissance Technologies, and more. Changes are categorized as:
 -   **NEW**: New positions initiated
 -   **ADDED**: Increased existing positions
 -   **REDUCED**: Decreased existing positions
 -   **SOLD OUT**: Completely exited positions
 
-### 2. Multi-Agent Reasoning Design (6-PILLAR Framework)
+### Multi-Agent Reasoning Design (6-PILLAR Framework)
 
 Rather than producing a flat summary, WhyTheyBuy generates explanations through a **structured, sequential reasoning process**.
 
-Each explanation is built step by step, where later perspectives must explicitly reference and build upon earlier findings, ensuring internal consistency and reducing hallucination.
+Each explanation is constructed step by step, where later perspectives must explicitly reference and build upon earlier findings. This enforces internal consistency and significantly reduces hallucination.
 
 The reasoning follows a constrained, role-based workflow:
 
--   **Fundamental Foundation**
+-   **Fundamental Foundation**:
     Starts from financial reality: valuation metrics, earnings, margins, balance-sheet strength, and historical comparisons based on public filings and earnings reports.
 
--   **News & Sentiment Context**
+-   **News & Sentiment Context**:
     Incorporates recent news coverage and market sentiment, explicitly grounding interpretations in cited sources and identified themes.
 
--   **Market Context**
+-   **Market Context**:
     Analyzes sector performance, peer behavior, and macro conditions, referencing both fundamentals and news sentiment rather than treating them in isolation.
 
--   **Technical Observation (Non-Predictive)**
+-   **Technical Observation (Non-Predictive)**:
     Examines price action, volume, and technical indicators strictly as observational signals, explicitly linked back to fundamentals and news context, never as forward-looking advice.
 
--   **Bull vs. Bear Synthesis**
+-   **Bull vs. Bear Synthesis**:
     Presents balanced arguments on both sides, where each point must trace back to specific findings from prior steps, avoiding one-sided narratives.
 
--   **Risk Assessment (Descriptive, Not Prescriptive)**
+-   **Risk Assessment (Descriptive, Not Prescriptive)**:
     Concludes with a synthesized risk view that aggregates concerns across all perspectives, clearly stating uncertainty and avoiding any recommendation or action guidance.
 
 This layered structure allows users to see **how explanations are formed**, not just the final conclusion, turning portfolio changes into an interpretable learning experience rather than a trading signal.
@@ -150,8 +153,7 @@ Beyond technical execution, we focused on product value: reducing the time-to-un
 
 ## What we learned
 
-1. **Professional reasoning is more structured than we assumed**  
-Through this project, we learned that institutional-grade investment reasoning is not driven by expensive systems or opaque intuition alone, but by repeatable analytical steps. When these steps are made explicit and sequential, large language models can approximate parts of professional reasoning in a reproducible and inspectable way, without relying on private or inside information.
+1. **Professional reasoning is more structured than we assumed**: Through this project, we learned that institutional-grade investment reasoning is not driven by expensive systems or opaque intuition alone, but by repeatable analytical steps. When these steps are made explicit and sequential, large language models can approximate parts of professional reasoning in a reproducible and inspectable way, without relying on private or inside information.
 
 2.  **Constraint-bounded innovation**: Constraints around financial advice forced us to build a more transparent, evidence-based AI system than we originally planned.
 
