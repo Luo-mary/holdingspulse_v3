@@ -260,24 +260,49 @@ class _HeaderSection extends StatelessWidget {
         ),
         const SizedBox(height: 16),
 
-        // Stats row
-        Row(
-          children: [
-            _StatBox(
-              label: l10n.totalHoldings,
-              value: '${investor['totalHoldings']}',
-            ),
-            const SizedBox(width: 12),
-            _StatBox(
-              label: l10n.changes30d,
-              value: '${investor['changes30d']}',
-            ),
-            const SizedBox(width: 12),
-            _StatBox(
-              label: l10n.lastUpdate,
-              value: investor['lastUpdate'],
-            ),
-          ],
+        // Stats row - adapted for quarterly vs daily investors
+        Builder(
+          builder: (context) {
+            final isQuarterly = investor['updateFrequency']?.toString().toLowerCase() == 'quarterly';
+            final filingPeriod = investor['latestFilingPeriod'] as String?;
+            final filingChanges = investor['latestFilingChanges'] as int?;
+
+            // For quarterly filers with filing data, show filing period info
+            // Otherwise show standard 30d changes
+            String changesLabel;
+            String changesValue;
+            String? changesSubtitle;
+
+            if (isQuarterly && filingPeriod != null && filingChanges != null) {
+              changesLabel = 'Latest 13F';
+              changesValue = '$filingChanges';
+              changesSubtitle = filingPeriod;
+            } else {
+              changesLabel = l10n.changes30d;
+              changesValue = '${investor['changes30d']}';
+              changesSubtitle = null;
+            }
+
+            return Row(
+              children: [
+                _StatBox(
+                  label: l10n.totalHoldings,
+                  value: '${investor['totalHoldings']}',
+                ),
+                const SizedBox(width: 12),
+                _StatBox(
+                  label: changesLabel,
+                  value: changesValue,
+                  subtitle: changesSubtitle,
+                ),
+                const SizedBox(width: 12),
+                _StatBox(
+                  label: l10n.lastUpdate,
+                  value: investor['lastUpdate'],
+                ),
+              ],
+            );
+          },
         ),
       ],
     );
@@ -320,8 +345,9 @@ class _InfoChip extends StatelessWidget {
 class _StatBox extends StatelessWidget {
   final String label;
   final String value;
+  final String? subtitle; // Optional subtitle (e.g., filing period)
 
-  const _StatBox({required this.label, required this.value});
+  const _StatBox({required this.label, required this.value, this.subtitle});
 
   @override
   Widget build(BuildContext context) {
@@ -352,6 +378,18 @@ class _StatBox extends StatelessWidget {
                 fontWeight: FontWeight.w600,
               ),
             ),
+            if (subtitle != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                subtitle!,
+                style: const TextStyle(
+                  color: AppColors.textTertiary,
+                  fontSize: 9,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
           ],
         ),
       ),
@@ -954,18 +992,25 @@ class _HoldingsChangesSectionState extends ConsumerState<_HoldingsChangesSection
         final earliestDate = dates.first;
         final latestDate = dates.last;
 
-        // Format date range
+        // Format date range - always include year to avoid confusion
         String dateRange;
         if (earliestDate == latestDate) {
           dateRange = group.first.dateRange;
         } else {
-          // Parse and format dates
+          // Parse and format dates with year
           try {
             final startDate = DateTime.parse(earliestDate);
             final endDate = DateTime.parse(latestDate);
-            final startStr = DateFormat('MMM d').format(startDate);
-            final endStr = DateFormat('MMM d').format(endDate);
-            dateRange = '$startStr - $endStr';
+            // If same year, show year only at the end
+            if (startDate.year == endDate.year) {
+              final startStr = DateFormat('MMM d').format(startDate);
+              final endStr = DateFormat('MMM d, yyyy').format(endDate);
+              dateRange = '$startStr - $endStr';
+            } else {
+              final startStr = DateFormat('MMM d, yyyy').format(startDate);
+              final endStr = DateFormat('MMM d, yyyy').format(endDate);
+              dateRange = '$startStr - $endStr';
+            }
           } catch (_) {
             dateRange = '$earliestDate - $latestDate';
           }
@@ -1033,12 +1078,13 @@ class _HoldingsChangesSectionState extends ConsumerState<_HoldingsChangesSection
         }
 
         // Create aggregated item using the most recent date for sorting
+        // For sharesDisplay: buys show +X, sells show -X (keep the sign)
         aggregated.add(StockChangeItem(
           ticker: ticker,
           name: group.first.name,
           changeType: changeType,
           sharesDelta: _formatSharesDelta(totalDelta),
-          sharesDisplay: _formatSharesDelta(totalDelta.abs()),
+          sharesDisplay: _formatSharesDelta(totalDelta),
           weightDelta: group.first.weightDelta, // Use first item's weight
           date: group.first.date, // Use most recent formatted date
           rawDate: latestDate, // Use latest date for sorting

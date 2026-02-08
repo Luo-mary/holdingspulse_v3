@@ -166,9 +166,17 @@ String _formatDateRange(String? fromDate, String? toDate) {
   try {
     final from = DateTime.parse(fromDate);
     final to = DateTime.parse(toDate);
-    final fromStr = DateFormat('MMM d').format(from);
-    final toStr = DateFormat('MMM d').format(to);
-    return '$fromStr - $toStr';
+    // Always include year to avoid confusion (e.g., "Aug 14, 2024 - Nov 14, 2024")
+    // If same year, show year only once at the end
+    if (from.year == to.year) {
+      final fromStr = DateFormat('MMM d').format(from);
+      final toStr = DateFormat('MMM d, yyyy').format(to);
+      return '$fromStr - $toStr';
+    } else {
+      final fromStr = DateFormat('MMM d, yyyy').format(from);
+      final toStr = DateFormat('MMM d, yyyy').format(to);
+      return '$fromStr - $toStr';
+    }
   } catch (_) {
     return '';
   }
@@ -188,14 +196,23 @@ String _formatPriceRange(dynamic low, dynamic high) {
 }
 
 String _computeSharesDisplay(String changeType, dynamic sharesDelta, dynamic sharesAfter) {
-  // For NEW positions, show total shares acquired
+  // For NEW positions, show total shares acquired (sharesAfter)
+  // For SOLD_OUT positions, show shares sold (use sharesDelta, not sharesAfter which is 0)
   // For other positions, show the delta
-  if (changeType == 'NEW' || changeType == 'SOLD_OUT') {
+  if (changeType == 'NEW') {
     final shares = sharesAfter ?? sharesDelta;
     if (shares == null) return '0';
     final num n = (shares is num ? shares : num.tryParse(shares.toString()) ?? 0).abs();
     final formatted = NumberFormat('#,###').format(n.toInt());
-    return changeType == 'NEW' ? '+$formatted' : '-$formatted';
+    return '+$formatted';
+  }
+  if (changeType == 'SOLD_OUT') {
+    // Use sharesDelta (negative) for SOLD_OUT, not sharesAfter (which is 0)
+    final shares = sharesDelta;
+    if (shares == null) return '0';
+    final num n = (shares is num ? shares : num.tryParse(shares.toString()) ?? 0).abs();
+    final formatted = NumberFormat('#,###').format(n.toInt());
+    return '-$formatted';
   }
   return _formatShares(sharesDelta);
 }
@@ -299,6 +316,16 @@ final investorDetailProvider =
             .toList();
       }
 
+      // Format the latest filing period for quarterly filers (13F)
+      String? latestFilingPeriod;
+      int? latestFilingChanges;
+      final filingFrom = data['latest_filing_from']?.toString();
+      final filingTo = data['latest_filing_to']?.toString();
+      if (filingFrom != null && filingTo != null) {
+        latestFilingPeriod = _formatDateRange(filingFrom, filingTo);
+        latestFilingChanges = data['latest_filing_changes_count'] as int?;
+      }
+
       final result = {
         'id': data['id']?.toString() ?? investorId,
         'name': data['name'] ?? 'Unknown Investor',
@@ -318,6 +345,10 @@ final investorDetailProvider =
             data['last_data_fetch']?.toString() ??
                 data['last_change_detected']?.toString()),
         'limitations': limitations,
+        // For quarterly filers: latest filing info
+        'latestFilingPeriod': latestFilingPeriod,
+        'latestFilingChanges': latestFilingChanges,
+        'latestSnapshotDate': data['latest_snapshot_date']?.toString(),
       };
 
       // Cache the result with 6-hour TTL
@@ -421,6 +452,9 @@ final investorChangesProvider =
         }
 
         // Estimate transaction value from shares and price
+        // NOTE: We do NOT use value_delta as fallback because it represents
+        // total position value change (shares traded + price movements on remaining shares),
+        // not the actual transaction value.
         String? estimatedValue;
         final sharesNum = change['shares_delta'] ?? change['shares_after'];
         final priceLow = change['price_range_low'];
@@ -439,9 +473,9 @@ final investorChangesProvider =
           if (avgPrice > 0) {
             estimatedValue = _formatValue(shares * avgPrice);
           }
-        } else if (change['value_delta'] != null) {
-          estimatedValue = _formatValue(change['value_delta']);
         }
+        // If no price range available, don't show estimated value
+        // (value_delta includes price movements on all shares, not just traded shares)
 
         return StockChangeItem(
           ticker: ticker,

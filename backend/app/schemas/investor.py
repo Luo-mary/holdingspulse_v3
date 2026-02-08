@@ -197,7 +197,12 @@ class InvestorDetailResponse(InvestorResponse):
     total_holdings: int | None = None
     latest_snapshot_date: str | None = None
     changes_count_30d: int | None = None
-    
+
+    # For quarterly filers: latest filing date range and changes count
+    latest_filing_from: str | None = None  # Start of the latest 13F filing period
+    latest_filing_to: str | None = None    # End of the latest 13F filing period
+    latest_filing_changes_count: int | None = None  # Changes in the latest 13F filing
+
     # Data transparency
     primary_disclosure_type: DisclosureSourceType | None = None
     data_limitations_summary: str | None = None

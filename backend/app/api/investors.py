@@ -302,6 +302,26 @@ async def get_investor(investor_id: str, db: DB):
             HoldingsChange.to_date >= thirty_days_ago
         )
     )
+
+    # For quarterly filers, get the latest filing date range and count of changes in that filing
+    latest_filing_from = None
+    latest_filing_to = None
+    latest_filing_changes_count = None
+
+    if latest_snapshot and investor.expected_update_frequency == DataGranularity.QUARTERLY:
+        # Get the earliest change date that matches this snapshot's to_date
+        latest_changes_result = await db.execute(
+            select(func.min(HoldingsChange.from_date), func.max(HoldingsChange.to_date), func.count())
+            .where(
+                HoldingsChange.investor_id == investor.id,
+                HoldingsChange.to_date == latest_snapshot.snapshot_date
+            )
+        )
+        filing_row = latest_changes_result.one_or_none()
+        if filing_row and filing_row[0]:
+            latest_filing_from = str(filing_row[0])
+            latest_filing_to = str(filing_row[1]) if filing_row[1] else str(latest_snapshot.snapshot_date)
+            latest_filing_changes_count = filing_row[2] or 0
     
     # Get primary disclosure info
     primary = investor.get_primary_disclosure()
@@ -355,6 +375,10 @@ async def get_investor(investor_id: str, db: DB):
         total_holdings=latest_snapshot.total_positions if latest_snapshot else None,
         latest_snapshot_date=str(latest_snapshot.snapshot_date) if latest_snapshot else None,
         changes_count_30d=changes_count or 0,
+        # For quarterly filers: include latest filing date range and changes count
+        latest_filing_from=latest_filing_from,
+        latest_filing_to=latest_filing_to,
+        latest_filing_changes_count=latest_filing_changes_count,
         primary_disclosure_type=primary_disclosure_type,
         data_limitations_summary=data_limitations_summary,
     )
